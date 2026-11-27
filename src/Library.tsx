@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useState } from 'react';
+import { createBook, importBookZip, importLegacyBackup, listLibrary, type BookSummary } from './bookfs';
+import { canPickFolder, type Folder } from './folders';
+import { chooseLibrary, isDesktop, reopenLibrary, chooseBrowserStorage } from './platform';
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** First run, or after a restart in Chrome: choose where books live. */
+export function LibraryPicker({ needsPermission, onChoose }: { needsPermission: boolean; onChoose: (f: Folder) => void }) {
+  const [error, setError] = useState('');
+  const attempt = (get: () => Promise<Folder | null>) => () => get().then((f) => f && onChoose(f), (e) => setError(errorText(e)));
+  const folders = isDesktop() || canPickFolder();
+  return (
+    <div className="library picker">
+      <header>
+        <h1>Quire</h1>
+        <p>Write and format books.</p>
+      </header>
+      {folders ? (
+        <>
+          <p>
+            Choose the folder that holds your book folders — for an Obsidian vault, the folder whose sub-folders are books
+            (each with an index note named after it, like <em>The Long Road/The Long Road.md</em>).
+          </p>
+          <div className="picker-actions">
+            {needsPermission && <button className="primary" onClick={attempt(reopenLibrary)}>Reopen your library</button>}
+            <button className={needsPermission ? '' : 'primary'} onClick={attempt(chooseLibrary)}>Choose a library folder…</button>
+            {!isDesktop() && <button className="link" onClick={() => onChoose(chooseBrowserStorage())}>Keep books in this browser instead</button>}
+          </div>
+        </>
+      ) : (
+        <>
+          <p>This browser cannot open folders, so books are kept in browser storage. Use Chrome or Edge, or the Mac app, to work with files.</p>
+          <button className="primary" onClick={() => onChoose(chooseBrowserStorage())}>Continue</button>
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function Library({ folder, onOpen, onChangeFolder }: { folder: Folder; onOpen: (dir: string) => void; onChangeFolder: () => void }) {
+  const [books, setBooks] = useState<BookSummary[] | null>(null);
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [error, setError] = useState('');
+  const refresh = useCallback(() => listLibrary(folder).then(setBooks, (e) => setError(errorText(e))), [folder]);
+  useEffect(() => void refresh(), [refresh]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      onOpen(await createBook(folder, title.trim() || 'Untitled', author.trim()));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const importFile = async (file: File) => {
+    try {
+      const dir = file.name.toLowerCase().endsWith('.json')
+        ? await importLegacyBackup(folder, await file.text())
+        : await importBookZip(folder, file);
+      onOpen(dir);
+    } catch (err) {
+      setError(`Could not import: ${errorText(err)}`);
+    }
+  };
+
+  const remove = async (b: BookSummary) => {
+    if (!folder.removeDir || !confirm(`Delete “${b.title}” and all its sections? Export it first if you may want it back.`)) return;
+    await folder.removeDir(b.dir);
+    await refresh();
+  };
+
+  const where = folder.kind === 'browser' ? 'Stored in this browser' : `Library folder: ${folder.name}`;
+
+  return (
+    <div className="library">
+      <header>
+        <h1>Quire</h1>
+        <p>
+          {where}
+          {(isDesktop() || canPickFolder()) && <button className="link" onClick={onChangeFolder}>Change…</button>}
+        </p>
+      </header>
+
+      <form className="new-book" onSubmit={create}>
+        <h2>New book</h2>
+        <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
+        <label>Author<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
+        <button type="submit">Create book</button>
+        <label className="button secondary">
+          Import book (.zip)
+          <input type="file" accept=".zip,.json,application/zip,application/json" hidden
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
+        </label>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+
+      <section className="shelf" aria-label="Your books">
+        {books === null ? (
+          <p className="hint">Loading…</p>
+        ) : books.length === 0 ? (
+          <p className="hint">No books here yet. Create one above, or choose the folder whose sub-folders are your books.</p>
+        ) : (
+          books.map((b) => (
+            <article key={b.dir} className="book-card">
+              <button className="cover" onClick={() => onOpen(b.dir)}>
+                <strong>{b.title}</strong>
+                <span>{b.author}</span>
+              </button>
+              <p className="meta">{b.dir}/</p>
+              {folder.removeDir && <button className="link danger" onClick={() => remove(b)}>Delete</button>}
+            </article>
+          ))
+        )}
+      </section>
+    </div>
+  );
+}
