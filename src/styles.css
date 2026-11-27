@@ -151,3 +151,11 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .editor-body .tiptap .fn-def::before { content: '[' attr(data-fn-def) '] '; color: var(--accent); font: 600 12px system-ui, sans-serif; display: inline-block; width: 2.2em; text-indent: 0; }
 .sections li.type-part .kind { color: var(--accent); }
 .sections li.type-chapter .pick { padding-left: 18px; }
+
+/* Book status and counts on library cards */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.book-card .status select { width: 100%; font-size: 13px; padding: 4px 8px; border-radius: 999px; }
+.book-card .status select[data-status='none'] { color: var(--muted); }
+.book-card .status select[data-status='drafting'], .book-card .status select[data-status='revising'], .book-card .status select[data-status='editing'] { border-color: #c9a227; }
+.book-card .status select[data-status='ready-to-publish'] { border-color: #3f8f5f; }
+.book-card .status select[data-status='published'] { border-color: #3f8f5f; background: color-mix(in srgb, #3f8f5f 14%, var(--surface)); }

@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BookSession, createBook, exportBookZip, importBookZip, importLegacyBackup, listLibrary, relativePath, resolvePath } from './bookfs';
+import { BookSession, createBook, exportBookZip, importBookZip, importLegacyBackup, listLibrary, relativePath, resolvePath, setBookStatus } from './bookfs';
 import { normalizeHtml, restoreLegacyBackup, splitIntoChapters } from './content';
 import { buildEpub, toXhtml } from './epub';
 import type { Folder } from './folders';
@@ -139,8 +139,19 @@ describe('reading books from the vault', () => {
     seedBook(folder);
   });
 
-  it('lists folders whose index note is type: book', async () => {
-    expect(await listLibrary(folder)).toEqual([{ dir: B, title: 'The Long Road', author: 'A. Writer' }]);
+  it('lists folders whose index note is type: book, with status, words and chapters', async () => {
+    expect(await listLibrary(folder)).toEqual([{ dir: B, title: 'The Long Road', author: 'A. Writer', status: '', words: 26, chapters: 2 }]);
+  });
+
+  it('sets a book’s status by changing only that line of the index note', async () => {
+    const before = folder.files.get(`${B}/${B}.md`) as string;
+    await setBookStatus(folder, B, 'Drafting');
+    const after = folder.files.get(`${B}/${B}.md`) as string;
+    // The new key is added at the end; an empty value elsewhere loses only its trailing space.
+    expect(after).toBe(before.replace('format: \n', 'format:\n').replace('\n---\n\n# The Long Road', '\nstatus: Drafting\n---\n\n# The Long Road'));
+    expect((await listLibrary(folder))[0].status).toBe('Drafting');
+    await setBookStatus(folder, B, '');
+    expect(folder.files.get(`${B}/${B}.md`)).toContain('status:\n');
   });
 
   it('loads sections in index order with types, placement, titles, subtitles, images and footnotes', async () => {

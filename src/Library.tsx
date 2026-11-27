@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createBook, importBookZip, importLegacyBackup, listLibrary, type BookSummary } from './bookfs';
+import { BOOK_STATUSES, createBook, importBookZip, importLegacyBackup, listLibrary, setBookStatus, type BookSummary } from './bookfs';
 import { canPickFolder, type Folder } from './folders';
 import { chooseLibrary, isDesktop, reopenLibrary, chooseBrowserStorage } from './platform';
 
+const slugStatus = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** First run, or after a restart in Chrome: choose where books live. */
@@ -67,6 +68,16 @@ export function Library({ folder, onOpen, onChangeFolder }: { folder: Folder; on
     }
   };
 
+  const changeStatus = async (b: BookSummary, status: string) => {
+    setBooks((list) => list && list.map((x) => (x.dir === b.dir ? { ...x, status } : x)));
+    try {
+      await setBookStatus(folder, b.dir, status);
+    } catch (err) {
+      setError(`Could not save the status of “${b.title}”: ${errorText(err)}`);
+      await refresh();
+    }
+  };
+
   const remove = async (b: BookSummary) => {
     if (!folder.removeDir || !confirm(`Delete “${b.title}” and all its sections? Export it first if you may want it back.`)) return;
     await folder.removeDir(b.dir);
@@ -110,7 +121,18 @@ export function Library({ folder, onOpen, onChangeFolder }: { folder: Folder; on
                 <strong>{b.title}</strong>
                 <span>{b.author}</span>
               </button>
-              <p className="meta">{b.dir}/</p>
+              <p className="meta">
+                {b.words.toLocaleString()} words · {b.chapters} {b.chapters === 1 ? 'chapter' : 'chapters'}
+              </p>
+              <label className="status">
+                <span className="visually-hidden">Status of {b.title}</span>
+                <select value={b.status} onChange={(e) => changeStatus(b, e.target.value)} data-status={b.status ? slugStatus(b.status) : 'none'}>
+                  <option value="">No status</option>
+                  {[...BOOK_STATUSES, ...(b.status && !BOOK_STATUSES.includes(b.status) ? [b.status] : [])].map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </label>
               {folder.removeDir && <button className="link danger" onClick={() => remove(b)}>Delete</button>}
             </article>
           ))

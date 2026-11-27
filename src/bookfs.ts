@@ -80,22 +80,75 @@ export function imagePaths(html: string): string[] {
 
 /* ---------- Library ---------- */
 
+/** Book statuses offered in the library, stored as `status:` in the index note. */
+export const BOOK_STATUSES = ['Idea', 'Outlining', 'Drafting', 'Revising', 'Editing', 'Ready to publish', 'Published'];
+
 export interface BookSummary {
   dir: string;
   title: string;
   author: string;
+  /** The index note's `status`, or '' when unset. */
+  status: string;
+  words: number;
+  chapters: number;
 }
+
+/** Rough word count of Markdown text, for notes without a `words` value. */
+const markdownWords = (md: string) =>
+  md.replace(/^\[\^[^\]]+\]:.*$/gm, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length;
 
 export async function listLibrary(folder: Folder): Promise<BookSummary[]> {
   const out: BookSummary[] = [];
   for (const dir of await folder.listDirs()) {
     const text = await folder.read(indexPath(dir));
     if (text === null) continue;
-    const { data } = parseFrontmatter(text);
+    const { data, body } = parseFrontmatter(text);
     if (data.type !== 'book') continue;
-    out.push({ dir, title: isStr(data.title) && data.title ? data.title : dir, author: isStr(data.author) ? data.author : '' });
+    // Totals from the sections' own `words` values, which Quire keeps current as you edit.
+    let words = 0;
+    let chapters = 0;
+    for (const path of (await indexSections(folder, dir, body)).paths) {
+      const fm = parseFrontmatter((await folder.read(`${dir}/${path}`)) ?? '');
+      words += typeof fm.data.words === 'number' ? fm.data.words : markdownWords(fm.body);
+      if (readType(fm.data.type) === 'chapter') chapters++;
+    }
+    out.push({
+      dir,
+      title: isStr(data.title) && data.title ? data.title : dir,
+      author: isStr(data.author) ? data.author : '',
+      status: isStr(data.status) ? data.status : '',
+      words,
+      chapters,
+    });
   }
   return out.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Set a book's status in its index note, changing only that line. '' clears it. */
+export async function setBookStatus(folder: Folder, dir: string, status: string): Promise<void> {
+  const text = await folder.read(indexPath(dir));
+  if (text === null) throw new Error(`“${dir}” has no index note.`);
+  const { doc, body } = parseFrontmatter(text);
+  if ((doc.get('status') ?? '') === status) return;
+  doc.set('status', status || null);
+  await folder.write(indexPath(dir), stringifyFrontmatter(doc, body));
+}
+
+/** The section notes an index note links to, in order, and the links that lead nowhere. */
+async function indexSections(folder: Folder, dir: string, indexBody: string) {
+  const files = await folder.listTree(dir);
+  const resolve = linkResolver(dir, files);
+  const paths: string[] = [];
+  const missing: string[] = [];
+  for (const line of indexBody.split(/\r?\n/)) {
+    if (!/^\s*[-*+]\s/.test(line)) continue;
+    const target = linkTarget(line);
+    if (!target) continue;
+    const path = resolve(target);
+    if (!path || path === `${dir}.md`) missing.push(target.split('/').pop() ?? target);
+    else if (!paths.includes(path)) paths.push(path);
+  }
+  return { files, paths, missing };
 }
 
 /* ---------- Section notes ---------- */
@@ -309,26 +362,13 @@ export class BookSession {
     const indexText = await this.folder.read(indexPath(this.dir));
     if (indexText === null) throw new Error(`“${this.dir}” has no index note (${this.dir}.md), so it is not a book.`);
     const { data, doc, body } = parseFrontmatter(indexText);
-    const files = await this.folder.listTree(this.dir);
+    const { files, paths, missing } = await indexSections(this.folder, this.dir, body);
     this.paths.clear();
     files.forEach((f) => this.paths.add(f));
-    const resolve = linkResolver(this.dir, files);
     this.disk = new Map([[this.indexFile, indexText]]);
     this.sources.clear();
     const chapters: Chapter[] = [];
-    const missing: string[] = [];
-    const seen = new Set<string>();
-    for (const line of body.split(/\r?\n/)) {
-      if (!/^\s*[-*+]\s/.test(line)) continue;
-      const target = linkTarget(line);
-      if (!target) continue;
-      const path = resolve(target);
-      if (!path || path === this.indexFile) {
-        missing.push(target.split('/').pop() ?? target);
-        continue;
-      }
-      if (seen.has(path)) continue;
-      seen.add(path);
+    for (const path of paths) {
       const text = (await this.folder.read(this.abs(path))) ?? '';
       this.disk.set(path, text);
       const { chapter, source } = parseSection(path, text);

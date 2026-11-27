@@ -152,7 +152,7 @@ export function setField(doc: YAML.Document, key: string, value: unknown) {
 }
 
 export function stringifyFrontmatter(doc: YAML.Document, body: string): string {
-  const text = doc.toString({ lineWidth: 0 }); // never fold long values onto new lines
+  const text = doc.toString({ lineWidth: 0, nullStr: '' }); // never fold long values; empty values stay `key:`
   const yaml = doc.contents && text.trim() !== '{}' ? text.trimEnd() : '';
   return `---\n${yaml}${yaml ? '\n' : ''}---\n\n${body.replace(/^\n+/, '')}`;
 }
