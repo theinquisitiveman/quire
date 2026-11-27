@@ -71,6 +71,9 @@ body { font-family: ${FONTS[t.bodyFont].stack}; line-height: ${t.lineHeight}; ${
 h1, h2, h3, h4, .ch-label, .tp-title, .tp-subtitle { font-family: ${FONTS[t.headingFont].stack}; font-weight: normal; }
 p { margin: 0; text-align: ${t.justify ? 'justify' : 'left'}; ${print ? 'orphans: 2; widows: 2; hyphens: auto;' : ''} }
 .ch-body p + p { text-indent: 1.5em; }
+.ch-body p.subhead { text-indent: 0; text-align: left; margin: 1.1em 0 0.35em; ${print ? 'break-after: avoid;' : ''} }
+.ch-body > p.subhead:first-child { margin-top: 0; }
+.ch-body p.subhead + p { text-indent: 0; }
 .ch-body h2, .ch-body h3, .ch-body h4 { margin: 1.2em 0 0.6em; line-height: 1.2; }
 .ch-body h2 { font-size: 1.3em; } .ch-body h3 { font-size: 1.15em; } .ch-body h4 { font-size: 1em; font-style: italic; }
 .ch-body blockquote { margin: 1em 1.5em; }
@@ -93,7 +96,8 @@ sup.fn-ref a, .fn-back { color: inherit; text-decoration: none; }
 .notes p { text-indent: 0 !important; text-align: left; margin: 0 0 0.4em; }
 .toc .toc-part { margin-top: 0.9em; font-weight: bold; }
 .running { display: none; }
-${t.dropCap ? `.ch-chapter .ch-body > p:first-child::first-letter { float: left; font-size: 3.4em; line-height: 0.85; padding: 0.04em 0.08em 0 0; font-family: ${FONTS[t.headingFont].stack}; }` : ''}
+${t.dropCap ? `.ch-chapter .ch-body > p:first-child:not(.subhead)::first-letter { float: left; font-size: 3.4em; line-height: 0.85; padding: 0.04em 0.08em 0 0; font-family: ${FONTS[t.headingFont].stack}; }
+.ch-chapter .ch-body > p:first-child:not(.subhead) + * { clear: left; }` : ''}
 
 .ch-dedication .ch-body, .ch-epigraph .ch-body { margin-top: ${print ? '2in' : '30%'}; font-style: italic; }
 .ch-dedication p, .ch-epigraph p { text-align: center; text-indent: 0 !important; }

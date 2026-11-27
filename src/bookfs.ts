@@ -173,7 +173,8 @@ function matterOf(type: ChapterType, path: string): Matter {
   return top === FRONT_DIR.toLowerCase() ? 'front' : top === BACK_DIR.toLowerCase() ? 'back' : 'body';
 }
 
-const ITALIC_LINE = /^(\*|_)(.+)\1$/;
+/** A whole line in italics (`*…*` or `_…_`), but not bold (`**…**`). */
+const ITALIC_LINE = /^(\*|_)(?!\1)(.+?)(?<!\1)\1$/;
 
 export function parseSection(path: string, text: string): { chapter: Chapter; source: Source } {
   const { data, doc, body } = parseFrontmatter(text);

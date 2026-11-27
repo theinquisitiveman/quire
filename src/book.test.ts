@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BookSession, createBook, exportBookZip, importBookZip, importLegacyBackup, listLibrary, relativePath, resolvePath, setBookStatus } from './bookfs';
+import { BookSession, createBook, parseSection, exportBookZip, importBookZip, importLegacyBackup, listLibrary, relativePath, resolvePath, setBookStatus } from './bookfs';
 import { normalizeHtml, restoreLegacyBackup, splitIntoChapters } from './content';
 import { buildEpub, toXhtml } from './epub';
 import type { Folder } from './folders';
@@ -378,6 +378,20 @@ describe('rendering', () => {
     const doc = printDocument(book, { pagedUrl: 'http://x/paged.js', jobId: 'j1' });
     expect(doc).toContain('size: 6in 9in');
     expect(doc).toContain('string(chaptertitle, first-except)');
+  });
+
+  it('keeps a bold first line in the text instead of taking it as an italic subtitle', () => {
+    const bold = parseSection('Manuscript/04 Rise.md', '---\ntype: chapter\n---\n\n# Rise\n\n**Rise**\n\nText.\n').chapter;
+    expect(bold.subtitle).toBe('');
+    expect(bold.html).toContain('<strong>Rise</strong>');
+    expect(parseSection('Manuscript/04 Rise.md', '# Rise\n\n*Up we go*\n\nText.\n').chapter.subtitle).toBe('Up we go');
+  });
+
+  it('marks all-bold paragraphs as subheadings', async () => {
+    const book = await loaded();
+    const ch = { ...book.chapters[5], html: '<p><strong><u>The plan</u></strong></p><p>Some <strong>bold</strong> text.</p>' };
+    const html = renderSection(makeContext(book, () => '#'), ch);
+    expect(html).toContain('<p class="subhead"><strong><u>The plan</u></strong></p><p>Some <strong>bold</strong> text.</p>');
   });
 
   it('spells numbers', () => {

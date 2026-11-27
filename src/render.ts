@@ -29,8 +29,9 @@ export function makeContext(book: Book, href: (ch: Chapter) => string, imageSrc:
 }
 
 /**
- * Section HTML as readers get it: images pointed at their loaded source, and footnotes
- * numbered in order of reference and collected as notes at the end of the section.
+ * Section HTML as readers get it: images pointed at their loaded source, all-bold paragraphs
+ * marked as subheadings, and footnotes numbered in order of reference and collected as notes
+ * at the end of the section.
  */
 export function finishBody(ctx: RenderContext, ch: Chapter): string {
   const key = ctx.keys.get(ch.id) ?? '';
@@ -50,6 +51,8 @@ export function finishBody(ctx: RenderContext, ch: Chapter): string {
     const url = ctx.imageSrc(src.replace(/&amp;/g, '&'));
     return url ? `<img${a}src="${escapeHtml(url)}"${b}>` : '';
   });
+  // A paragraph that is all bold is a run-in subheading (common in imported manuscripts).
+  html = html.replace(/<p(\s[^>]*)?>(<strong>(?:(?!<\/?(?:p|strong)\b)[\s\S])*<\/strong>)<\/p>/g, '<p class="subhead"$1>$2</p>');
   if (!order.length) return html;
   const notes = order
     .map((label, i) => `<li id="${key}-fn${i + 1}"><p>${defs.get(label) ?? ''} <a class="fn-back" href="#${key}-ref${i + 1}">↩</a></p></li>`)
@@ -160,11 +163,17 @@ export function printParts(book: Book, images: Map<string, string> = new Map()):
   };
 }
 
-/** Screen-only styling for laid-out pages. Paged.js rewrites every stylesheet it finds, so add this after layout. */
+/**
+ * Screen-only styling for laid-out pages. Paged.js rewrites every stylesheet it finds, so add this after layout.
+ * With `html.flip`, only the page marked `.current` shows and the view does not scroll. Other pages are
+ * hidden, not removed from layout, so page counters and table-of-contents numbers stay right.
+ */
 export const pagedScreenCss = (zoom = 1) => `body { background: #d9d6cf; margin: 0; }
 .pagedjs_pages { zoom: ${zoom}; padding: 24px 0; }
 .pagedjs_page { background: #fff; margin: 0 auto 24px; box-shadow: 0 1px 6px rgba(0,0,0,0.25); }
-@media print { body { background: none; } .pagedjs_pages { zoom: 1; padding: 0; } .pagedjs_page { margin: 0; box-shadow: none; } }`;
+html.flip { overflow: hidden; }
+html.flip .pagedjs_page:not(.current) { visibility: hidden; }
+@media print { body { background: none; } .pagedjs_pages { zoom: 1; padding: 0; } .pagedjs_page { margin: 0; box-shadow: none; visibility: visible !important; } }`;
 
 /**
  * A standalone document that Paged.js paginates into print pages. It runs in a
