@@ -3,43 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { BookSession, createBook, parseSection, exportBookZip, importBookZip, importLegacyBackup, listLibrary, relativePath, resolvePath, setBookStatus } from './bookfs';
 import { normalizeHtml, restoreLegacyBackup, splitIntoChapters } from './content';
 import { buildEpub, toXhtml } from './epub';
-import type { Folder } from './folders';
+import { memFolder } from './testFolder';
 import { htmlToMarkdown, markdownToHtml } from './markdown';
 import { printedTitle, type Book } from './model';
 import { makeContext, numberToWords, printDocument, renderSection } from './render';
-
-/** An in-memory library folder. */
-function memFolder(): Folder & { files: Map<string, string | Uint8Array> } {
-  const files = new Map<string, string | Uint8Array>();
-  return {
-    kind: 'browser',
-    name: 'memory',
-    files,
-    async listDirs() {
-      return [...new Set([...files.keys()].map((p) => p.split('/')[0]))];
-    },
-    async listTree(dir) {
-      return [...files.keys()].filter((p) => p.startsWith(dir + '/')).map((p) => p.slice(dir.length + 1));
-    },
-    async read(p) {
-      const v = files.get(p);
-      return typeof v === 'string' ? v : null;
-    },
-    async readBinary(p) {
-      const v = files.get(p);
-      return v instanceof Uint8Array ? v : null;
-    },
-    async write(p, t) {
-      files.set(p, t);
-    },
-    async writeBinary(p, d) {
-      files.set(p, d);
-    },
-    async remove(p) {
-      files.delete(p);
-    },
-  };
-}
 
 const B = 'The Long Road';
 const PNG = new Uint8Array([137, 80, 78, 71]);
@@ -140,7 +107,7 @@ describe('reading books from the vault', () => {
   });
 
   it('lists folders whose index note is type: book, with status, words and chapters', async () => {
-    expect(await listLibrary(folder)).toEqual([{ dir: B, title: 'The Long Road', author: 'A. Writer', status: '', words: 26, chapters: 2 }]);
+    expect(await listLibrary(folder)).toEqual([{ dir: B, title: 'The Long Road', author: 'A. Writer', status: '', series: '', words: 26, chapters: 2 }]);
   });
 
   it('sets a book’s status by changing only that line of the index note', async () => {

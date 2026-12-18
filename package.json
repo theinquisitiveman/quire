@@ -20,6 +20,7 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
     "dexie": "^4.4.7",
+    "docx": "^9.18.0",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "marked": "^18.3.0",

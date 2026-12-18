@@ -4,21 +4,34 @@ import { ChapterEditor } from './ChapterEditor';
 import { importDocx } from './content';
 import { buildEpub } from './epub';
 import type { Folder } from './folders';
+import { markdownToHtml } from './markdown';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, placeGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
+import type { Card, Plan } from './plan';
+import { PlanSession } from './planfs';
+import { PlanView } from './PlanView';
 import { saveFile } from './platform';
 import { Preview } from './Preview';
 import { printBook } from './print';
 import { ThemePanel } from './ThemePanel';
+import { CommitInput } from './ui';
 import { slug } from './util';
 
 type SaveState = 'saved' | 'saving' | 'error';
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const EXTERNAL_CHECK_MS = 3000;
 
+/** An open book and its plan, edited and saved together. */
+interface Work {
+  book: Book;
+  plan: Plan;
+}
+
 export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: string; onClose: () => void }) {
   const session = useMemo(() => new BookSession(folder, dir), [folder, dir]);
-  useEffect(() => () => session.close(), [session]);
-  const [book, setBook] = useState<Book | null | undefined>(undefined);
+  const planSession = useMemo(() => new PlanSession(folder, dir), [folder, dir]);
+  useEffect(() => () => { session.close(); planSession.close(); }, [session, planSession]);
+  const [work, setWork] = useState<Work | null | undefined>(undefined);
+  const [mode, setMode] = useState<'write' | 'plan'>('write');
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<'preview' | 'theme'>('preview');
@@ -27,7 +40,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const [notices, setNotices] = useState<string[]>([]);
   /** Bumped when the book is reloaded from disk, so the editor picks up the new text. */
   const [revision, setRevision] = useState(0);
-  const pending = useRef<Book | null>(null);
+  const pending = useRef<Work | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Saves run one at a time, in order. */
   const saving = useRef<Promise<void>>(Promise.resolve());
@@ -35,35 +48,40 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
 
   const notify = (msg: string) => setNotices((n) => [...n.filter((m) => m !== msg), msg]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Work> => {
     const { book, missing } = await session.load();
     if (missing.length) notify(`_book.md links to sections that don’t exist: ${missing.join(', ')}.`);
-    return book;
-  }, [session]);
+    return { book, plan: await planSession.load(book.series) };
+  }, [session, planSession]);
 
   useEffect(() => {
     load().then(
-      (b) => {
-        setBook(b);
-        setSelectedId(b.chapters.find((c) => c.type === 'chapter')?.id ?? b.chapters[0]?.id ?? null);
+      (w) => {
+        setWork(w);
+        setSelectedId(w.book.chapters.find((c) => c.type === 'chapter')?.id ?? w.book.chapters[0]?.id ?? null);
       },
       (err) => {
         setLoadError(errorText(err));
-        setBook(null);
+        setWork(null);
       },
     );
   }, [load]);
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
-    const b = pending.current;
-    if (!b) return saving.current;
+    const w = pending.current;
+    if (!w) return saving.current;
     pending.current = null;
+    const saveBoth = async () => {
+      const a = await session.save(w.book);
+      const b = await planSession.save(w.plan);
+      return { conflicts: [...a.conflicts, ...b.conflicts] };
+    };
     saving.current = saving.current.then(() =>
-      session.save(b).then(
+      saveBoth().then(
         ({ conflicts }) => {
           setSaveState(pending.current ? 'saving' : 'saved');
-          for (const c of conflicts) notify(`A section also changed outside Quire. Their version is kept as “${c}”.`);
+          for (const c of conflicts) notify(`A note also changed outside Quire. Their version is kept as “${c}”.`);
         },
         (err) => {
           setSaveState('error');
@@ -72,7 +90,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       ),
     );
     return saving.current;
-  }, [session]);
+  }, [session, planSession]);
 
   // Autosave after a short pause, and when leaving.
   useEffect(() => {
@@ -86,19 +104,19 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
 
   // Pick up edits made outside Quire (Obsidian, sync) while there are no unsaved edits here.
   useEffect(() => {
-    if (!book) return;
+    if (!work) return;
     let stopped = false;
     const check = async () => {
       if (stopped || pending.current || document.visibilityState !== 'visible') return;
       await saving.current;
       const before = edits.current;
       try {
-        if (!(await session.changedOutside()) || pending.current) return;
+        if (!((await session.changedOutside()) || (await planSession.changedOutside())) || pending.current) return;
         const fresh = await load();
         if (stopped || edits.current !== before) return; // typing started meanwhile; the next save keeps both versions
-        setBook(fresh);
+        setWork(fresh);
         setRevision((r) => r + 1);
-        setSelectedId((id) => (fresh.chapters.some((c) => c.id === id) ? id : fresh.chapters[0]?.id ?? null));
+        setSelectedId((id) => (fresh.book.chapters.some((c) => c.id === id) ? id : fresh.book.chapters[0]?.id ?? null));
         notify('Updated with changes made outside Quire.');
       } catch (err) {
         notify(`Could not read the book folder: ${errorText(err)}`);
@@ -111,12 +129,12 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       clearInterval(id);
       window.removeEventListener('focus', check);
     };
-  }, [book !== null && book !== undefined, session, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [work !== null && work !== undefined, session, planSession, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = useCallback(
-    (fn: (b: Book) => Book) => {
+  const change = useCallback(
+    (fn: (w: Work) => Work) => {
       edits.current++;
-      setBook((prev) => {
+      setWork((prev) => {
         if (!prev) return prev;
         const next = fn(prev);
         pending.current = next;
@@ -128,6 +146,23 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     },
     [flush],
   );
+  const update = useCallback((fn: (b: Book) => Book) => change((w) => ({ ...w, book: fn(w.book) })), [change]);
+  const updatePlan = useCallback((fn: (p: Plan) => Plan) => change((w) => ({ ...w, plan: fn(w.plan) })), [change]);
+
+  // A book that joins, leaves or changes series gets that series' bible: save, then reload the plan.
+  const series = work?.book.series;
+  useEffect(() => {
+    if (series === undefined || series === planSession.seriesName) return;
+    let stopped = false;
+    const reload = async () => {
+      await flush();
+      await saving.current;
+      const plan = await planSession.load(series);
+      if (!stopped) setWork((w) => w && { ...w, plan });
+    };
+    reload().catch((err) => notify(`Could not read the series bible: ${errorText(err)}`));
+    return () => void (stopped = true);
+  }, [series, planSession, flush]);
 
   const updateChapter = useCallback(
     (chId: string, patch: Partial<Chapter>) =>
@@ -135,8 +170,8 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     [update],
   );
 
-  if (book === undefined) return <p className="loading">Loading…</p>;
-  if (book === null) {
+  if (work === undefined) return <p className="loading">Loading…</p>;
+  if (work === null) {
     return (
       <div className="empty">
         <p>This book could not be opened. {loadError}</p>
@@ -145,6 +180,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     );
   }
 
+  const { book, plan } = work;
   const numbers = chapterNumbers(book);
   const selected = book.chapters.find((c) => c.id === selectedId) ?? book.chapters[0];
   const totalWords = book.chapters.reduce((n, c) => n + (CHAPTER_TYPES[c.type].generated ? 0 : wordCount(c.html)), 0);
@@ -203,11 +239,42 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
 
   const name = slug(book.title);
 
+  const openSection = (id: string) => {
+    setSelectedId(id);
+    setMode('write');
+  };
+
+  /** A new chapter for a planned scene, after the chapter of the scene before it, linked to the card. */
+  const writeCard = (card: Card) => {
+    const linked = plan.cards.filter((c) => c.section && book.chapters.some((ch) => ch.id === c.section));
+    const before = [...plan.beats.slice(0, plan.beats.findIndex((b) => b.name === card.beat) + 1)].reverse()
+      .map((b) => linked.find((c) => c.beat === b.name && c.path !== card.path)?.section).find(Boolean);
+    const anchor = before ?? book.chapters.findLast((c) => c.matter === 'body')?.id;
+    const html = card.body.trim() ? markdownToHtml(card.body) : '<p></p>';
+    const ch = session.newSection(book, { type: 'chapter', title: card.name, html }, anchor);
+    change((w) => ({
+      book: { ...w.book, chapters: placeGenerated(insertByMatter(w.book.chapters, ch, anchor)) },
+      plan: { ...w.plan, cards: w.plan.cards.map((c) => (c.path === card.path ? { ...c, section: ch.id } : c)) },
+    }));
+    openSection(ch.id);
+  };
+
+  const exportDocx = (what: 'book' | 'plan') =>
+    run('Word export', async () => {
+      const { manuscriptDocx, planDocx } = await import('./docx');
+      const blob = what === 'book' ? await manuscriptDocx(book, (p) => session.readImage(p)) : await planDocx(book, plan);
+      await saveFile(blob, what === 'book' ? `${name}.docx` : `${name}-plan.docx`);
+    });
+
   return (
-    <div className="workspace">
+    <div className={`workspace${mode === 'plan' ? ' planning' : ''}`}>
       <header className="topbar">
         <button className="link" onClick={onClose}>← Library</button>
         <h1>{book.title || 'Untitled'}</h1>
+        <div className="segmented" role="tablist" aria-label="Mode">
+          <button role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => setMode('write')}>Write</button>
+          <button role="tab" aria-selected={mode === 'plan'} className={mode === 'plan' ? 'on' : ''} onClick={() => setMode('plan')}>Plan</button>
+        </div>
         <span className={`save ${saveState}`} role="status">
           {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Save failed'}
         </span>
@@ -220,6 +287,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
           <button disabled={!!busy} onClick={() => run('EPUB export', async () => saveFile(await buildEpub(book, (p) => session.readImage(p)), `${name}.epub`))}>
             Export EPUB
           </button>
+          <button disabled={!!busy} onClick={() => exportDocx('book')}>Export DOCX</button>
           <button disabled={!!busy} onClick={() => run('Print', () => printBook(book, session))}>Print / PDF</button>
           <button disabled={!!busy} title="The book folder as a zip, ready to unzip into Obsidian"
             onClick={() => run('Export', async () => { await flush(); await saveFile(await exportBookZip(session), `${book.dir}.zip`); })}>
@@ -235,6 +303,10 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         </div>
       )}
 
+      {mode === 'plan' ? (
+        <PlanView book={book} plan={plan} session={planSession} onPlan={updatePlan} onOpenSection={openSection}
+          onWriteCard={writeCard} onExport={() => exportDocx('plan')} busy={!!busy} />
+      ) : (<>
       <nav className="sidebar" aria-label="Sections">
         <ol className="sections">
           {book.chapters.map((ch) => (
@@ -316,6 +388,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
           ? selected && <Preview book={book} chapter={selected} session={session} />
           : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
       </aside>
+      </>)}
     </div>
   );
 }
@@ -349,6 +422,10 @@ function BookDetails({ book, onChange }: { book: Book; onChange: (patch: Partial
       {field('subtitle', 'Subtitle')}
       {field('author', 'Author')}
       {field('publisher', 'Publisher')}
+      <label>
+        Series
+        <CommitInput value={book.series} placeholder="Books in the same series share a story bible" onCommit={(v) => onChange({ series: v.trim() })} />
+      </label>
       <label>
         Language
         <select value={book.language} onChange={(e) => onChange({ language: e.target.value })}>

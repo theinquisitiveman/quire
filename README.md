@@ -1,6 +1,6 @@
 # Quire
 
-A book writing and formatting app for the Mac and the web. Write chapters, pick a theme, preview the ebook and the print layout side by side, and export EPUB or a print-ready PDF.
+A book planning, writing and formatting app for the Mac and the web. Plan the story on a timeline with a story bible, write chapters, pick a theme, preview the ebook and the print layout side by side, and export EPUB, DOCX or a print-ready PDF.
 
 ## Your books are Markdown notes
 
@@ -15,7 +15,13 @@ The Long Road/
   Manuscript/01 Part/00 Part (part opener).md
   Manuscript/01 Part/01 Chapter.md
   Back Matter/01 Notes.md
+  Planning/Timeline.md           plotlines and beats (frontmatter); the text is yours
+  Planning/Scenes/Storm.md       a scene card: beat, plotline, order, characters, places, tags,
+                                 section (the chapter it is written in); the text is its description
+  Planning/Characters/Ada.md     category, image, tags and custom fields; the text is the description
+  Planning/Places/…, Planning/Notes/…
   images/…
+Coast Series Bible/Characters/…  shared by every book whose index note has `series: Coast`
 ```
 
 A section note has frontmatter (`type`, `subtitle`, `words`, `chapter`, …), then `# Title`, an optional italic subtitle line, and Markdown text. Images (`![…](../../images/x.png)`) and footnotes (`[^1]` / `[^1]: …`) are supported.
@@ -51,7 +57,18 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 - **Formatting:** three presets (Classic, Modern, Elegant) plus fonts, size, spacing, chapter labels, heading case, drop caps, scene-break ornament and trim size (5×8 to 6×9 in).
 - **Export EPUB:** an EPUB 3 package with a navigation document.
 - **Print / PDF:** paginates with [Paged.js](https://pagedjs.org) and opens the print dialog; choose *Save as PDF*. The Mac app opens a print window first, because its web view ignores `window.print()`. Pages have mirrored margins, running heads (author left, chapter right), chapters starting on right-hand pages, and page numbers counted from the title page.
+- **Export DOCX:** the manuscript as a Word document, with headings, footnotes and images (PNG, JPEG, GIF).
 - **Export folder:** the book folder as a zip. **Import book** in the library takes such a zip (or a Quire 0.1 `.json` backup).
+
+## Planning
+
+*Plan* (next to *Write* at the top) holds the book's plan. Planning notes follow the same rules as sections: written only when changed in Quire, frontmatter edited in place, outside edits picked up, clashes kept as conflict copies. Cards refer to beats, plotlines, characters and places by name, so the notes read naturally in Obsidian (`characters: ["[[Ada]]"]`); renaming in Quire renames the note and updates the cards that use it. Manuscript notes are never changed by planning.
+
+- **Timeline:** a column per beat (grouped into acts) and a row per plotline, with scene cards in the cells. Drag cards between cells, or set beat and plotline in the card. Filter by character, place or tag (other cards fade), hide plotlines, swap rows and columns, change the card size. Cards whose beat or plotline no longer exists are listed under the grid.
+- **Structures:** start from the book's own chapters (one beat and linked card per chapter; parts become acts) or from a template: three-act, hero's journey, fifteen-beat sheet, story circle, seven-point, Freytag, mystery, kishōtenketsu, and for nonfiction big-idea, how-to framework, memoir, and narrative history.
+- **Outline:** the cards in reading order under their acts and beats, with the chapter each is written in and its word count. *Start a chapter* creates a chapter from a card (its description becomes the first draft) and links them.
+- **Characters, places, notes:** searchable, grouped by category, with an image, tags, custom fields (from templates such as goal-motivation-conflict or a real person's details, or your own) and the scenes they appear in. A book with a *Series* (in Book details) also shows its series bible; the library groups books by series.
+- **Export plan (DOCX):** the outline and the story bible as a Word document.
 
 ## How it fits together
 
@@ -67,10 +84,15 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 | `src/markdown.ts` | Editor HTML ⇄ Markdown, frontmatter |
 | `src/folders.ts`, `src/macFolder.ts` | Library folders: browser storage, Chrome folders, the Mac app |
 | `src/platform.ts` | Choosing the library, saving exported files |
+| `src/plan.ts` | Plan types and editing: cards, beats, plotlines, renames, filters, building from the manuscript |
+| `src/planfs.ts` | Planning notes on disk (book folder and series bible) |
+| `src/structures.ts` | Story and argument structures, bible entry templates |
+| `src/PlanView.tsx`, `src/Bible.tsx` | Timeline, outline, scene and beat dialogs; characters, places and notes |
+| `src/docx.ts` | Word export of the manuscript and the plan |
 | `src-tauri/` | The Mac app shell and its print window |
 
 Imported and restored content always passes through the editor schema, which drops scripts and unknown markup. Print frames run sandboxed without access to the app's storage.
 
 ## Not included
 
-Adding new images from Quire (images already in the book work), custom fonts (system fonts are used), DOCX export, collaboration. Sync is whatever syncs your folder (Obsidian Sync, iCloud, git).
+Adding new images to the text from Quire (images already in the book work; bible entries can take a new image), custom fonts (system fonts are used), a contents field in DOCX, real-time collaboration. Sync is whatever syncs your folder (Obsidian Sync, iCloud, git).

@@ -60,6 +60,8 @@ export interface Book {
   author: string;
   publisher: string;
   language: string;
+  /** The series the book belongs to (`series:` in the index note), or ''. Books in a series share a story bible. */
+  series: string;
   chapters: Chapter[];
   theme: Theme;
 }

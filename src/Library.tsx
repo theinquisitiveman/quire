@@ -84,6 +84,30 @@ export function Library({ folder, onOpen, onChangeFolder }: { folder: Folder; on
     await refresh();
   };
 
+  const seriesNames = [...new Set((books ?? []).map((b) => b.series).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const standalone = (books ?? []).filter((b) => !b.series);
+  const card = (b: BookSummary) => (
+    <article key={b.dir} className="book-card">
+      <button className="cover" onClick={() => onOpen(b.dir)}>
+        <strong>{b.title}</strong>
+        <span>{b.author}</span>
+      </button>
+      <p className="meta">
+        {b.words.toLocaleString()} words · {b.chapters} {b.chapters === 1 ? 'chapter' : 'chapters'}
+      </p>
+      <label className="status">
+        <span className="visually-hidden">Status of {b.title}</span>
+        <select value={b.status} onChange={(e) => changeStatus(b, e.target.value)} data-status={b.status ? slugStatus(b.status) : 'none'}>
+          <option value="">No status</option>
+          {[...BOOK_STATUSES, ...(b.status && !BOOK_STATUSES.includes(b.status) ? [b.status] : [])].map((st) => (
+            <option key={st} value={st}>{st}</option>
+          ))}
+        </select>
+      </label>
+      {folder.removeDir && <button className="link danger" onClick={() => remove(b)}>Delete</button>}
+    </article>
+  );
+
   const where = folder.kind === 'browser' ? 'Stored in this browser' : `Library folder: ${folder.name}`;
 
   return (
@@ -109,35 +133,30 @@ export function Library({ folder, onOpen, onChangeFolder }: { folder: Folder; on
       </form>
       {error && <p className="error" role="alert">{error}</p>}
 
-      <section className="shelf" aria-label="Your books">
-        {books === null ? (
-          <p className="hint">Loading…</p>
-        ) : books.length === 0 ? (
-          <p className="hint">No books here yet. Create one above, or choose the folder whose sub-folders are your books.</p>
-        ) : (
-          books.map((b) => (
-            <article key={b.dir} className="book-card">
-              <button className="cover" onClick={() => onOpen(b.dir)}>
-                <strong>{b.title}</strong>
-                <span>{b.author}</span>
-              </button>
-              <p className="meta">
-                {b.words.toLocaleString()} words · {b.chapters} {b.chapters === 1 ? 'chapter' : 'chapters'}
-              </p>
-              <label className="status">
-                <span className="visually-hidden">Status of {b.title}</span>
-                <select value={b.status} onChange={(e) => changeStatus(b, e.target.value)} data-status={b.status ? slugStatus(b.status) : 'none'}>
-                  <option value="">No status</option>
-                  {[...BOOK_STATUSES, ...(b.status && !BOOK_STATUSES.includes(b.status) ? [b.status] : [])].map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-              </label>
-              {folder.removeDir && <button className="link danger" onClick={() => remove(b)}>Delete</button>}
-            </article>
-          ))
-        )}
-      </section>
+      {books === null ? (
+        <p className="hint shelf">Loading…</p>
+      ) : books.length === 0 ? (
+        <p className="hint shelf">No books here yet. Create one above, or choose the folder whose sub-folders are your books.</p>
+      ) : (
+        <>
+          {seriesNames.map((series) => {
+            const inSeries = books.filter((b) => b.series === series);
+            const words = inSeries.reduce((n, b) => n + b.words, 0);
+            return (
+              <section key={series} className="series-shelf" aria-label={`${series} series`}>
+                <h2>{series}<span>Series · {inSeries.length} {inSeries.length === 1 ? 'book' : 'books'} · {words.toLocaleString()} words</span></h2>
+                <div className="shelf">{inSeries.map(card)}</div>
+              </section>
+            );
+          })}
+          {standalone.length > 0 && (
+            <section className={seriesNames.length ? 'series-shelf' : ''} aria-label="Your books">
+              {seriesNames.length > 0 && <h2>Other books</h2>}
+              <div className="shelf">{standalone.map(card)}</div>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

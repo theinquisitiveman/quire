@@ -89,6 +89,8 @@ export interface BookSummary {
   author: string;
   /** The index note's `status`, or '' when unset. */
   status: string;
+  /** The index note's `series`, or ''. */
+  series: string;
   words: number;
   chapters: number;
 }
@@ -117,6 +119,7 @@ export async function listLibrary(folder: Folder): Promise<BookSummary[]> {
       title: isStr(data.title) && data.title ? data.title : dir,
       author: isStr(data.author) ? data.author : '',
       status: isStr(data.status) ? data.status : '',
+      series: isStr(data.series) ? data.series.trim() : '',
       words,
       chapters,
     });
@@ -294,7 +297,7 @@ const DEFAULT_THEME = JSON.stringify(THEME_PRESETS.classic);
 
 /** What the index note says about the book's structure and settings, for deciding whether to rewrite it. */
 function indexShape(book: Book, numbers: Map<string, number>): string {
-  return JSON.stringify([book.title, book.subtitle, book.author, book.publisher, book.language, book.theme, sectionLists(book, numbers, null)]);
+  return JSON.stringify([book.title, book.subtitle, book.author, book.publisher, book.language, book.series, book.theme, sectionLists(book, numbers, null)]);
 }
 
 function composeIndex(book: Book, numbers: Map<string, number>, source: IndexSource | undefined, wordsOf: WordsOf): string {
@@ -305,6 +308,7 @@ function composeIndex(book: Book, numbers: Map<string, number>, source: IndexSou
   setField(doc, 'author', book.author || (source?.doc.has('author') ? '' : undefined));
   if (book.publisher || doc.has('publisher')) setField(doc, 'publisher', book.publisher);
   if (book.language !== 'en' || doc.has('language')) setField(doc, 'language', book.language);
+  if (book.series || doc.has('series')) setField(doc, 'series', book.series);
   if (JSON.stringify(book.theme) !== DEFAULT_THEME || doc.has('quire')) setField(doc, 'quire', { theme: book.theme });
   const chapters = book.chapters.filter((c) => c.type === 'chapter').length;
   const words = book.chapters.reduce((n, c) => n + (isGenerated(c) ? 0 : wordsOf(c)), 0);
@@ -324,6 +328,23 @@ function composeIndex(book: Book, numbers: Map<string, number>, source: IndexSou
 }
 
 /* ---------- A book open for editing ---------- */
+
+/** Matches the conflict copies Quire writes, so they are not read as notes of their own. */
+export const CONFLICT_COPY = / \(conflict \d{4}-\d\d-\d\d \d\d\.\d\d\)( \d+)?\.md$/i;
+
+/**
+ * Before Quire writes `next` to `path` (relative to the library), keep the note on disk as
+ * "<name> (conflict …).md" if it changed since Quire last read or wrote it (`known`).
+ * Returns the copy's path, or null when there was nothing to keep.
+ */
+export async function keepOutsideChange(folder: Folder, path: string, known: string | undefined, next: string, taken: Iterable<string>): Promise<string | null> {
+  const onDisk = await folder.read(path);
+  if (onDisk === null || onDisk === next || onDisk === known) return null;
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+  const copy = uniqueName(`${path.replace(/\.md$/i, '')} (conflict ${stamp})`, taken, '.md');
+  await folder.write(copy, onDisk);
+  return copy;
+}
 
 export interface SaveResult {
   /** Conflict copies written because a note changed outside Quire while it had unsaved edits here. */
@@ -385,6 +406,7 @@ export class BookSession {
       author: isStr(data.author) ? data.author : '',
       publisher: isStr(data.publisher) ? data.publisher : '',
       language: isLanguage(data.language) ? data.language : 'en',
+      series: isStr(data.series) ? data.series.trim() : '',
       chapters: placeGenerated(chapters),
       theme: restoreTheme(quire.theme),
     };
@@ -412,13 +434,11 @@ export class BookSession {
 
   /** Write `text` to the note at `path`, keeping an outside change as a conflict copy. */
   private async put(path: string, text: string, conflicts: string[]) {
-    const onDisk = await this.folder.read(this.abs(path));
-    if (onDisk !== null && onDisk !== text && onDisk !== this.disk.get(path)) {
-      const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
-      const copy = uniqueName(`${path.replace(/\.md$/i, '')} (conflict ${stamp})`, this.paths, '.md');
-      await this.folder.write(this.abs(copy), onDisk);
-      this.paths.add(copy);
-      conflicts.push(copy);
+    const copy = await keepOutsideChange(this.folder, this.abs(path), this.disk.get(path), text, [...this.paths].map(this.abs));
+    if (copy) {
+      const rel = copy.slice(this.dir.length + 1);
+      this.paths.add(rel);
+      conflicts.push(rel);
     }
     await this.folder.write(this.abs(path), text);
     this.disk.set(path, text);
@@ -541,10 +561,10 @@ async function freeDir(folder: Folder, wanted: string) {
 }
 
 /** Write a new book folder from its sections. */
-async function writeNewBook(folder: Folder, meta: Omit<Book, 'dir' | 'uid' | 'chapters'>, drafts: SectionDraft[]): Promise<string> {
+async function writeNewBook(folder: Folder, meta: Omit<Book, 'dir' | 'uid' | 'chapters' | 'series'>, drafts: SectionDraft[]): Promise<string> {
   const dir = await freeDir(folder, meta.title);
   const session = new BookSession(folder, dir);
-  const book: Book = { ...meta, dir, uid: crypto.randomUUID(), chapters: [] };
+  const book: Book = { ...meta, dir, uid: crypto.randomUUID(), series: '', chapters: [] };
   for (const d of drafts) book.chapters.push(session.newSection(book, d, book.chapters.at(-1)?.id));
   book.chapters = placeGenerated(book.chapters);
   await session.save(book);
