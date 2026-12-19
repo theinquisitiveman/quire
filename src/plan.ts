@@ -85,7 +85,16 @@ export interface Card {
   tags: string[];
   /** The manuscript section the scene is written in (a chapter id), or ''. */
   section: string;
+  /** When the scene happens, as written: a year ("1890"), a date ("1890-03-12") or anything else. */
+  start: string;
+  end: string;
   body: string;
+}
+
+/** A scene's dates for display: "1890 – 1895", "1890", or "until 1895". */
+export function sceneDates(c: Pick<Card, 'start' | 'end'>): string {
+  if (c.start && c.end) return c.start === c.end ? c.start : `${c.start} – ${c.end}`;
+  return c.start || (c.end ? `until ${c.end}` : '');
 }
 
 /** A card on a board: a note, a link, an image, or a pointer to a section, story element or scene. */
@@ -402,7 +411,7 @@ export function planFromManuscript(plan: Plan, book: Book, cardsDir: string): Pl
     beats.push({ name, act, note: '' });
     const path = notePath(cardsDir, title, taken);
     taken.push(path);
-    cards.push({ path, name: nameOf(path), beat: name, plotline, order: 1, characters: [], places: [], tags: [], section: ch.id, body: '' });
+    cards.push({ path, name: nameOf(path), beat: name, plotline, order: 1, characters: [], places: [], tags: [], section: ch.id, start: '', end: '', body: '' });
   }
   const plotlines = plan.plotlines.length ? plan.plotlines : [{ name: plotline, color: PLOTLINE_COLORS[0] }];
   return { ...plan, plotlines, beats, cards };

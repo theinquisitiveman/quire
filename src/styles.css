@@ -557,3 +557,4 @@ label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px;
 label.check input { margin-top: 3px; }
 .side-section input:not([type='checkbox']), .side-section select { width: 100%; min-width: 0; }
 .goals .form-row > label { min-width: 0; }
+.card-dates { font-size: 11.5px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }

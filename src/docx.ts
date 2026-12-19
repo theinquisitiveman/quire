@@ -4,7 +4,7 @@ import {
 } from 'docx';
 import type { ReadImage } from './epub';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, printedTitle, type Book } from './model';
-import { acts, cellCards, ENTITY_KINDS, unplacedCards, type Card, type EntityKind, type Plan } from './plan';
+import { acts, cellCards, ENTITY_KINDS, sceneDates, unplacedCards, type Card, type EntityKind, type Plan } from './plan';
 
 /*
  * Word documents: the manuscript (for editors and agents who want .docx) and the plan
@@ -159,6 +159,7 @@ export async function planDocx(book: Book, plan: Plan): Promise<Blob> {
       const section = sections.get(card.section);
       return [
         new Paragraph({ spacing: { before: 160 }, children: [new TextRun({ text: card.name, bold: true }), new TextRun({ text: card.plotline ? `  (${card.plotline})` : '', italics: true })] }),
+        ...(sceneDates(card) ? [labelled('When', sceneDates(card))] : []),
         ...(card.characters.length ? [labelled('Characters', card.characters.join(', '))] : []),
         ...(card.places.length ? [labelled('Places', card.places.join(', '))] : []),
         ...(card.tags.length ? [labelled('Tags', card.tags.join(', '))] : []),

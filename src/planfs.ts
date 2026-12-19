@@ -246,9 +246,14 @@ function readCard(path: string, data: Record<string, unknown>, body: string, dir
     places: strings(data.places),
     tags: strings(data.tags),
     section: sectionOf(data.section, dir),
+    start: dateText(data.start),
+    end: dateText(data.end),
     body: body.replace(/^\n+/, '').replace(/\s+$/, ''),
   };
 }
+
+/** A date as written in frontmatter: text, a bare year, or a date the YAML parser turned into a Date. */
+const dateText = (v: unknown) => (isStr(v) ? v.trim() : typeof v === 'number' ? String(v) : v instanceof Date ? v.toISOString().slice(0, 10) : '');
 
 function readEntity(path: string, kind: EntityKind, scope: Scope, root: string, data: Record<string, unknown>, body: string): Entity {
   const image = isStr(data.image) ? unlink(data.image) : '';
@@ -351,6 +356,8 @@ function composeCard(card: Card, source: Source | undefined, dir: string): strin
   list(doc, 'places', card.places.map(link));
   list(doc, 'tags', card.tags);
   setField(doc, 'section', card.section ? link(`${dir}/${card.section.replace(/\.md$/i, '')}`) : undefined);
+  // Only when changed in Quire, so a date written another way in Obsidian is left as it is.
+  for (const key of ['start', 'end'] as const) if (dateText(doc.toJS()?.[key]) !== card[key]) setField(doc, key, card[key] ? yearish(card[key]) : undefined);
   return stringifyFrontmatter(doc, source && source.body.replace(/^\n+/, '').replace(/\s+$/, '') === card.body ? source.body : text(card.body));
 }
 

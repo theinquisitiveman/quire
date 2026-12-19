@@ -58,3 +58,23 @@ describe('templates', () => {
     expect(twice.plotlines).toEqual(once.plotlines);
   });
 });
+
+describe('scene dates', () => {
+  it('saves a begin and end date, and leaves dates written in Obsidian as they are', async () => {
+    const folder = memFolder();
+    const original = '---\ntype: scene\nbeat: Start\norder: 1\nstart: 1890-03-12\nend: "c. 1895"\n---\nWhat happens.\n';
+    folder.files.set('B/Planning/Scenes/Storm.md', original);
+    const s = new PlanSession(folder, 'B');
+    const plan = await s.load('');
+    expect(plan.cards[0]).toMatchObject({ start: '1890-03-12', end: 'c. 1895' });
+    await s.save(plan);
+    expect(folder.files.get('B/Planning/Scenes/Storm.md')).toBe(original);
+    await s.save({ ...plan, cards: [{ ...plan.cards[0], start: '1891', end: '' }] });
+    const text = folder.files.get('B/Planning/Scenes/Storm.md') as string;
+    expect(text).toContain('start: 1891\n');
+    expect(text).not.toContain('end:');
+    expect((await new PlanSession(folder, 'B').load('')).cards[0]).toMatchObject({ start: '1891', end: '' });
+    const { sceneDates } = await import('./plan');
+    expect([sceneDates({ start: '1890', end: '1895' }), sceneDates({ start: '1890', end: '' }), sceneDates({ start: '', end: '1895' })]).toEqual(['1890 – 1895', '1890', 'until 1895']);
+  });
+});

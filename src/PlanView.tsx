@@ -3,7 +3,7 @@ import { Bible } from './Bible';
 import { chapterNumbers, displayTitle, isGenerated, uniqueName, wordCount, type Book } from './model';
 import {
   acts, allPaths, allTags, cellCards, emptyFilter, matchesFilter, moveCard, notePath, parseList, planFromManuscript,
-  PLOTLINE_COLORS, renameItem, renameLane, SCENES_DIR, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
+  PLOTLINE_COLORS, renameItem, renameLane, SCENES_DIR, sceneDates, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
 } from './plan';
 import type { PlanSession } from './planfs';
 import { BoardView } from './BoardView';
@@ -49,7 +49,7 @@ export function PlanView(props: PlanViewProps) {
   const addCard = (beat: string, plotline: string) => {
     const path = notePath(scenesDir, 'New scene', allPaths(plan));
     const order = Math.max(0, ...plan.cards.filter((c) => c.beat === beat && c.plotline === plotline).map((c) => c.order)) + 1;
-    const card: Card = { path, name: path.slice(scenesDir.length + 1, -3), beat, plotline, order, characters: [], places: [], tags: [], section: '', body: '' };
+    const card: Card = { path, name: path.slice(scenesDir.length + 1, -3), beat, plotline, order, characters: [], places: [], tags: [], section: '', start: '', end: '', body: '' };
     onPlan((p) => ({ ...p, cards: [...p.cards, card] }));
     setEditing(path);
   };
@@ -283,6 +283,7 @@ function CardTile({ card, color, dim, onEdit, onDrop }: { card: Card; color: str
       onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}
       onDrop={onDrop} onClick={() => onEdit(card.path)}>
       <strong>{card.name}</strong>
+      {sceneDates(card) && <span className="card-dates">{sceneDates(card)}</span>}
       {card.body && <span className="snippet">{card.body.slice(0, 140)}</span>}
       {meta && <span className="card-meta">{meta}</span>}
       {card.section && <span className="card-meta written">✎ in manuscript</span>}
@@ -306,6 +307,7 @@ function Outline({ book, plan, hidden, filter, onEdit, onOpenSection, onWriteCar
       <li key={c.path} className="outline-card" style={{ borderLeftColor: color(c) }}>
         <div className="outline-head">
           <button className="link" onClick={() => onEdit(c.path)}><strong>{c.name}</strong></button>
+          {sceneDates(c) && <span className="card-dates">{sceneDates(c)}</span>}
           {c.plotline && <span className="chip" style={{ borderColor: color(c) }}>{c.plotline}</span>}
           {section ? (
             <button className="link" onClick={() => onOpenSection(section.id)}>
@@ -393,6 +395,10 @@ function CardDialog({ book, plan, card, onPlan, onRename, onClose, onOpenSection
               {plan.plotlines.map((p) => <option key={p.name}>{p.name}</option>)}
             </select>
           </label>
+        </div>
+        <div className="form-row">
+          <label>Begins<CommitInput value={card.start} onCommit={(v) => set({ start: v.trim() })} placeholder="e.g. 1890 or 1890-03-12" /></label>
+          <label>Ends<CommitInput value={card.end} onCommit={(v) => set({ end: v.trim() })} placeholder="Leave empty for a single date" /></label>
         </div>
         <label>Description
           <textarea rows={7} value={card.body} onChange={(e) => set({ body: e.target.value })} placeholder="What happens, and why it matters." />
