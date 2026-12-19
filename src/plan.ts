@@ -126,15 +126,51 @@ export interface Board {
   body: string;
 }
 
+/** Words in the book at the end of each day written on, for daily progress. */
+export interface Progress {
+  /** The book's words when tracking began: the first day's writing is counted from here. */
+  baseline: number;
+  /** "2026-12-18" → the book's word count at the end of that day. */
+  days: Record<string, number>;
+}
+
+/** A passage cut from the manuscript but kept for later. */
+export interface StashItem {
+  text: string;
+  /** The section it came from, by title. */
+  from: string;
+  date: string;
+}
+
+export interface Todo {
+  text: string;
+  /** "2026-12-20", or ''. */
+  due: string;
+  done: boolean;
+}
+
 export interface Plan {
   plotlines: Plotline[];
   beats: Beat[];
   cards: Card[];
   entities: Entity[];
   boards: Board[];
+  progress: Progress | null;
+  stash: StashItem[];
+  todos: Todo[];
 }
 
-export const emptyPlan = (): Plan => ({ plotlines: [], beats: [], cards: [], entities: [], boards: [] });
+export const emptyPlan = (): Plan => ({ plotlines: [], beats: [], cards: [], entities: [], boards: [], progress: null, stash: [], todos: [] });
+
+
+/** Today as "YYYY-MM-DD" in local time. */
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Words written on each day: the day's total less the total at the end of the day before it was last written on. */
+export function dailyWords(p: Progress): { date: string; words: number }[] {
+  const dates = Object.keys(p.days).sort();
+  return dates.map((date, i) => ({ date, words: p.days[date] - (i ? p.days[dates[i - 1]] : p.baseline) }));
+}
 
 /** Plotline colours, readable as card edges on light and dark backgrounds. */
 export const PLOTLINE_COLORS = ['#c0573a', '#3f7fbf', '#3f8f5f', '#b08a1e', '#8a55b5', '#c04f86', '#2f9a9a', '#7a7468'];
@@ -143,6 +179,9 @@ export const PLANNING_DIR = 'Planning';
 export const TIMELINE_FILE = `${PLANNING_DIR}/Timeline.md`;
 export const SCENES_DIR = `${PLANNING_DIR}/Scenes`;
 export const BOARDS_DIR = `${PLANNING_DIR}/Boards`;
+export const PROGRESS_FILE = `${PLANNING_DIR}/Progress.md`;
+export const STASH_FILE = `${PLANNING_DIR}/Stash.md`;
+export const TODO_FILE = `${PLANNING_DIR}/To-do.md`;
 export const CARD_COLORS = ['#ffffff', '#e8f3ff', '#e3f8ee', '#fff6d6', '#ffe8ee', '#f1eaff'];
 export const seriesDir = (series: string) => `${safeName(series)} Series Bible`;
 

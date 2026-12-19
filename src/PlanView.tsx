@@ -7,11 +7,12 @@ import {
 } from './plan';
 import type { PlanSession } from './planfs';
 import { BoardView } from './BoardView';
+import { TodoView } from './WritingPanels';
 import { RelationMap } from './RelationMap';
 import { STRUCTURES, type Structure } from './structures';
 import { CommitInput, Modal } from './ui';
 
-export type PlanTab = 'timeline' | 'outline' | 'relationships' | EntityKind | `board:${string}`;
+export type PlanTab = 'timeline' | 'outline' | 'relationships' | 'todo' | EntityKind | `board:${string}`;
 const ZOOMS = { S: 150, M: 210, L: 280 } as const;
 
 export interface PlanViewProps {
@@ -163,6 +164,8 @@ export function PlanView(props: PlanViewProps) {
               onMoved={(path) => props.onTab(path ? `board:${path}` : 'timeline')} />
           ) : <p className="hint plan-empty">This board no longer exists.</p>;
         })()
+      ) : tab === 'todo' ? (
+        <TodoView todos={plan.todos} onPlan={onPlan} />
       ) : tab === 'relationships' ? (
         <RelationMap plan={plan} onOpen={(path) => props.onTab('character', path)} />
       ) : (

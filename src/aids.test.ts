@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { htmlToMarkdown, markdownToHtml } from './markdown';
+import { dailyWords } from './plan';
+import { PlanSession } from './planfs';
+import { memFolder } from './testFolder';
+import { dailyVersion, diffParagraphs, listVersions, readVersion } from './versions';
+import type { Book } from './model';
+
+describe('writing aids', () => {
+  it('keeps comments as Obsidian highlights with hidden comments, joined across italics', () => {
+    const md = 'She ==opened the *door*==%%too abrupt?%% slowly. A ==highlight== stays.\n';
+    const html = markdownToHtml(md);
+    expect(html).toContain('data-comment="too abrupt?"');
+    expect(htmlToMarkdown(html)).toBe(md);
+  });
+
+  it('saves progress, the stash and to-dos as notes and reads them back', async () => {
+    const folder = memFolder();
+    const s = new PlanSession(folder, 'B');
+    const plan = await s.load('');
+    await s.save({
+      ...plan,
+      progress: { baseline: 100, days: { '2026-12-17': 400, '2026-12-18': 1000 } },
+      stash: [{ text: 'A cut line.\n\nAnd another.', from: 'Chapter 3', date: '2026-12-18' }],
+      todos: [{ text: 'Rewrite the opening', due: '2026-12-20', done: false }, { text: 'Name the dog', due: '', done: true }],
+    });
+    expect(folder.files.get('B/Planning/To-do.md')).toContain('- [ ] Rewrite the opening 📅 2026-12-20\n- [x] Name the dog\n');
+    const back = await new PlanSession(folder, 'B').load('');
+    expect(back.stash).toEqual([{ text: 'A cut line.\n\nAnd another.', from: 'Chapter 3', date: '2026-12-18' }]);
+    expect(back.todos).toHaveLength(2);
+    expect(dailyWords(back.progress!)).toEqual([{ date: '2026-12-17', words: 300 }, { date: '2026-12-18', words: 600 }]);
+  });
+
+  it('keeps a version a day, and compares paragraphs', async () => {
+    const folder = memFolder();
+    const book = { dir: 'B', chapters: [{ id: 'Manuscript/01 A.md', type: 'chapter', title: 'A', subtitle: '', matter: 'body', html: '<p>One.</p><p>Two.</p>' }] } as unknown as Book;
+    expect(await dailyVersion(folder, book, new Date('2026-12-18T09:00:00Z'))).toBe(true);
+    expect(await dailyVersion(folder, book, new Date('2026-12-18T15:00:00Z'))).toBe(false);
+    expect(await dailyVersion(folder, book, new Date('2026-12-19T09:00:00Z'))).toBe(false); // unchanged since
+    const [v] = await listVersions(folder, 'B');
+    expect((await readVersion(folder, 'B', v.id))!.sections[0].html).toBe('<p>One.</p><p>Two.</p>');
+    expect(diffParagraphs('<p>One.</p><p>Two.</p>', '<p>One.</p><p>Three.</p>')).toEqual([
+      { kind: 'same', text: 'One.' }, { kind: 'removed', text: 'Two.' }, { kind: 'added', text: 'Three.' },
+    ]);
+  });
+});

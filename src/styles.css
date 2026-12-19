@@ -464,3 +464,52 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .board-card .hint { color: #6a6b6d; }
 .board-empty { position: absolute; top: 60px; left: 60px; max-width: 420px; }
 .nav-empty { padding: 4px 10px; font-size: 12px; }
+
+/* Side panel: notes, comments, stash, goals, history */
+.panel > .segmented { flex-wrap: wrap; }
+.panel > .segmented button { padding: 4px 9px; font-size: 13px; }
+.side-section { display: grid; gap: 10px; align-content: start; }
+.side-section h3 { margin: 8px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.side-section .hint { margin: 0; font-size: 12.5px; }
+.stacked { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.stacked textarea, .stacked input { color: var(--ink); font: inherit; font-size: 14px; }
+.side-section textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); resize: vertical; font: 14px/1.45 var(--ui-font); color: var(--ink); }
+.comment-list, .stash-list, .version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.comment-list li, .stash-list li { display: grid; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.comment-list .quote { justify-content: flex-start; text-align: left; border: 0; padding: 0; background: none; font-style: italic; color: var(--muted); }
+.comment-list .link { justify-self: start; padding: 0; }
+.stash-text { margin: 0; white-space: pre-wrap; font-size: 13px; }
+.stash-list .row { display: flex; gap: 8px; align-items: center; }
+.editor-body .tiptap mark.comment { background: color-mix(in srgb, #fcc315 35%, transparent); color: inherit; border-radius: 2px; }
+.goals .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.goal-line { margin: 0; }
+.bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent-bright); transition: width 0.3s; }
+.day-chart { width: 100%; height: auto; }
+.day-chart rect { fill: color-mix(in srgb, var(--accent-bright) 55%, transparent); }
+.day-chart rect.today { fill: var(--accent-bright); }
+.day-chart .target { stroke: var(--accent); stroke-dasharray: 4 3; stroke-width: 1; }
+.day-chart .axis { stroke: var(--line); }
+.history .form-row { display: flex; gap: 6px; }
+.history .form-row input { flex: 1; min-width: 0; }
+.version-list { gap: 2px; max-height: 220px; overflow: auto; }
+.version-list button { width: 100%; justify-content: flex-start; border: 0; background: none; padding: 5px 8px; }
+.version-list button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.version { display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.version h3 { margin: 0; text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 14px; }
+.diff { display: grid; gap: 4px; max-height: 320px; overflow: auto; font-size: 13px; }
+.diff p { margin: 0; padding: 4px 8px; border-radius: 4px; white-space: pre-wrap; }
+.diff .removed { background: color-mix(in srgb, #c10015 12%, transparent); text-decoration: line-through; text-decoration-color: color-mix(in srgb, #c10015 50%, transparent); }
+.diff .added { background: color-mix(in srgb, #25c783 16%, transparent); }
+
+/* To-do */
+.todo-view { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+.todo-add { display: flex; gap: 8px; padding: 16px 20px 8px; max-width: 760px; }
+.todo-add input:first-child { flex: 1; }
+.todo-empty { padding: 8px 20px; }
+.todo-list { list-style: none; margin: 0; padding: 8px 20px 40px; display: grid; gap: 6px; max-width: 760px; }
+.todo-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.todo-list label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.todo-list input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent-bright); }
+.todo-list li.done span { text-decoration: line-through; color: var(--muted); }
+.todo-list li.overdue input[type='date'] { border-color: var(--danger); color: var(--danger); }

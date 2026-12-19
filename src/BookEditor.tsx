@@ -7,13 +7,16 @@ import { History } from './history';
 import type { Folder } from './folders';
 import { markdownToHtml } from './markdown';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, placeGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
-import { allPaths, BOARDS_DIR, CARD_COLORS, ENTITY_KINDS, notePath, type Board, type BoardCard, type Card, type EntityKind, type Plan } from './plan';
+import { allPaths, BOARDS_DIR, today, CARD_COLORS, ENTITY_KINDS, notePath, type Board, type BoardCard, type Card, type EntityKind, type Plan } from './plan';
 import { PlanSession } from './planfs';
 import { PlanView, type PlanTab } from './PlanView';
 import { Sidebar, type View } from './Sidebar';
 import { ACCENTS, setAppearance, useAppearance, type Accent } from './appearance';
 import { saveFile } from './platform';
+import type { Editor } from '@tiptap/react';
 import { ElementPanel } from './ElementPanel';
+import { dailyVersion } from './versions';
+import { GoalsPanel, HistoryPanel, NotesPanel } from './WritingPanels';
 import { Matcher } from './mentions';
 import { Preview } from './Preview';
 import { printBook } from './print';
@@ -44,7 +47,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const [panelOpen, setPanelOpen] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'preview' | 'theme' | 'elements'>('preview');
+  const [panel, setPanel] = useState<'preview' | 'theme' | 'elements' | 'notes' | 'goals' | 'history'>('preview');
   /** The story element shown in the side panel. */
   const [focusEntity, setFocusEntity] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -57,6 +60,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   /** Saves run one at a time, in order. */
   const saving = useRef<Promise<void>>(Promise.resolve());
   const edits = useRef(0);
+  /** The book's words when it was opened: daily progress starts counting from the first change. */
+  const loadedWords = useRef<number | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
   /** Undo and redo for the plan. Reloading the plan from disk starts it afresh. */
   const planHistory = useMemo(() => new History<Plan>(), [planSession]);
 
@@ -71,7 +77,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   useEffect(() => {
     load().then(
       (w) => {
+        loadedWords.current = bookWords(w.book);
         setWork(w);
+        dailyVersion(folder, w.book).catch(() => { /* history is a convenience; writing goes on without it */ });
         setSelectedId(w.book.chapters.find((c) => c.type === 'chapter')?.id ?? w.book.chapters[0]?.id ?? null);
       },
       (err) => {
@@ -197,6 +205,18 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     return () => window.removeEventListener('keydown', onKey);
   }, [view, stepPlan]);
 
+  // Daily progress: the book's total at the end of each day it changes.
+  const words = work ? bookWords(work.book) : null;
+  const progressToday = work?.plan.progress?.days[today()];
+  useEffect(() => {
+    if (words === null || words === progressToday) return;
+    if (!work?.plan.progress && words === loadedWords.current) return; // nothing written yet: no progress note
+    change((w) => ({
+      ...w,
+      plan: { ...w.plan, progress: { baseline: w.plan.progress?.baseline ?? loadedWords.current ?? words, days: { ...w.plan.progress?.days, [today()]: words } } },
+    }));
+  }, [words, progressToday]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A book that joins, leaves or changes series gets that series' bible: save, then reload the plan.
   const series = work?.book.series;
   useEffect(() => {
@@ -234,7 +254,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const matcher = matcherFor(plan);
   const numbers = chapterNumbers(book);
   const selected = book.chapters.find((c) => c.id === selectedId) ?? book.chapters[0];
-  const totalWords = book.chapters.reduce((n, c) => n + (CHAPTER_TYPES[c.type].generated ? 0 : wordCount(c.html)), 0);
+  const totalWords = bookWords(book);
 
   const addSection = (type: ChapterType) => {
     const ch = session.newSection(book, { type, title: '', html: '<p></p>' }, selected?.id);
@@ -460,6 +480,12 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
               onChange={(html) => updateChapter(selected.id, { html })}
               matcher={matcher}
               onMention={(path) => { setFocusEntity(path); setPanel('elements'); setPanelOpen(true); }}
+              onEditor={setEditor}
+              onComment={() => { setPanel('notes'); setPanelOpen(true); }}
+              onStash={(text) => {
+                updatePlan((p) => ({ ...p, stash: [{ text, from: tabLabel(selected), date: today() }, ...p.stash] }));
+                notify('Moved to the stash. Find it under Notes in the side panel.');
+              }}
             />
             <p className="footer-count">{wordCount(selected.html).toLocaleString()} words in this section</p>
           </>
@@ -471,15 +497,22 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         <aside className="panel">
           <div className="segmented" role="tablist" aria-label="Side panel">
             <button role="tab" aria-selected={panel === 'preview'} className={panel === 'preview' ? 'on' : ''} onClick={() => setPanel('preview')}>Preview</button>
-            <button role="tab" aria-selected={panel === 'elements'} className={panel === 'elements' ? 'on' : ''} onClick={() => setPanel('elements')}>Elements</button>
-            <button role="tab" aria-selected={panel === 'theme'} className={panel === 'theme' ? 'on' : ''} onClick={() => setPanel('theme')}>Formatting</button>
+            {([['elements', 'Elements'], ['notes', 'Notes'], ['goals', 'Goals'], ['history', 'History'], ['theme', 'Format']] as const).map(([k, text]) => (
+              <button key={k} role="tab" aria-selected={panel === k} className={panel === k ? 'on' : ''} onClick={() => setPanel(k)}>{text}</button>
+            ))}
           </div>
           {panel === 'preview'
             ? selected && <Preview book={book} chapter={selected} session={session} />
             : panel === 'elements'
               ? <ElementPanel chapter={selected} plan={plan} matcher={matcher} session={planSession} focus={focusEntity} onFocus={setFocusEntity}
                   onOpen={(e) => showView(e.kind, e.path)} />
-              : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
+              : panel === 'notes'
+                ? <NotesPanel chapter={selected} editor={editor} plan={plan} onChapter={(patch) => selected && updateChapter(selected.id, patch)} onPlan={updatePlan} />
+                : panel === 'goals'
+                  ? <GoalsPanel book={book} plan={plan} chapter={selected} onBook={(patch) => update((b) => ({ ...b, ...patch }))} onChapter={(patch) => selected && updateChapter(selected.id, patch)} />
+                  : panel === 'history'
+                    ? <HistoryPanel folder={folder} book={book} chapter={selected} onRestore={(id, patch) => { updateChapter(id, patch); setRevision((r) => r + 1); }} />
+                    : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
         </aside>
       )}
       </>)}
@@ -515,6 +548,9 @@ export function AppearanceMenu() {
     </Menu>
   );
 }
+/** Words in the book, generated pages left out. */
+const bookWords = (book: Book) => book.chapters.reduce((n, c) => n + (CHAPTER_TYPES[c.type].generated ? 0 : wordCount(c.html)), 0);
+
 /** Cards a new board starts with: the beats in a row for a plot board, the story elements in columns by kind for an elements board. */
 function startingCards(kind: Board['kind'], plan: Plan): BoardCard[] {
   const card = (i: number, x: number, y: number, patch: Partial<BoardCard>): BoardCard =>

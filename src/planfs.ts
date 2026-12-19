@@ -4,8 +4,8 @@ import type { Folder } from './folders';
 import { parseFrontmatter, setField, stringifyFrontmatter } from './markdown';
 import { safeName, uniqueName } from './model';
 import {
-  BOARDS_DIR, CARD_COLORS, ENTITY_KINDS, PLANNING_DIR, PLOTLINE_COLORS, SCENES_DIR, seriesDir, TIMELINE_FILE,
-  type Beat, type Board, type BoardCard, type Card, type Entity, type EntityKind, type Plan, type Plotline, type Relationship, type Scope,
+  BOARDS_DIR, CARD_COLORS, ENTITY_KINDS, PLANNING_DIR, PLOTLINE_COLORS, PROGRESS_FILE, SCENES_DIR, seriesDir, STASH_FILE, TIMELINE_FILE, TODO_FILE,
+  type Beat, type Board, type BoardCard, type Card, type Entity, type Progress, type StashItem, type Todo, type EntityKind, type Plan, type Plotline, type Relationship, type Scope,
 } from './plan';
 
 /*
@@ -73,7 +73,7 @@ export class PlanSession {
     this.disk.clear();
     this.sources.clear();
     this.paths.clear();
-    const plan: Plan = { plotlines: [], beats: [], cards: [], entities: [], boards: [] };
+    const plan: Plan = { plotlines: [], beats: [], cards: [], entities: [], boards: [], progress: null, stash: [], todos: [] };
 
     const roots: [Scope, string][] = [['book', this.root('book')]];
     if (this.series) roots.push(['series', this.root('series')]);
@@ -86,7 +86,8 @@ export class PlanSession {
         const isCard = scope === 'book' && path.startsWith(`${this.dir}/${SCENES_DIR}/`);
         const isTimeline = scope === 'book' && path === `${this.dir}/${TIMELINE_FILE}`;
         const isBoard = scope === 'book' && path.startsWith(`${this.dir}/${BOARDS_DIR}/`) && !path.slice(this.dir.length + BOARDS_DIR.length + 2).includes('/');
-        if (!kind && !isCard && !isTimeline && !isBoard) continue;
+        const special = scope === 'book' ? ([PROGRESS_FILE, STASH_FILE, TODO_FILE] as string[]).find((f) => path === `${this.dir}/${f}`) : undefined;
+        if (!kind && !isCard && !isTimeline && !isBoard && !special) continue;
         const text = (await this.folder.read(path)) ?? '';
         this.disk.set(path, text);
         const { data, doc, body } = parseFrontmatter(text);
@@ -94,6 +95,12 @@ export class PlanSession {
         if (isTimeline) {
           plan.plotlines = readPlotlines(data.plotlines);
           plan.beats = readBeats(data.beats);
+        } else if (special === PROGRESS_FILE) {
+          plan.progress = readProgress(data);
+        } else if (special === STASH_FILE) {
+          plan.stash = readStash(body);
+        } else if (special === TODO_FILE) {
+          plan.todos = readTodos(body);
         } else if (isBoard) {
           plan.boards.push(readBoard(path, data, body));
         } else if (isCard) {
@@ -116,6 +123,13 @@ export class PlanSession {
     for (const c of plan.cards) out.set(c.path, composeCard(c, this.sources.get(c.path), this.dir));
     for (const e of plan.entities) out.set(e.path, composeEntity(e, this.sources.get(e.path), this.root(e.scope)));
     for (const b of plan.boards) out.set(b.path, composeBoard(b, this.sources.get(b.path)));
+    const special = (file: string, has: boolean, compose: (s: Source | undefined) => string) => {
+      const path = `${this.dir}/${file}`;
+      if (has || this.sources.has(path)) out.set(path, compose(this.sources.get(path)));
+    };
+    special(PROGRESS_FILE, !!plan.progress, (s) => composeProgress(plan.progress, s));
+    special(STASH_FILE, plan.stash.length > 0, (s) => composeStash(plan.stash, s));
+    special(TODO_FILE, plan.todos.length > 0, (s) => composeTodos(plan.todos, s));
     return out;
   }
 
@@ -380,4 +394,57 @@ function composeBoard(b: Board, source: Source | undefined): string {
   setField(doc, 'links', b.links.length ? b.links.map((l) => ({ from: l.from, to: l.to, ...(l.label ? { label: l.label } : {}) })) : undefined);
   const body = source && source.body.replace(/^\n+/, '').replace(/\s+$/, '') === b.body ? source.body : b.body.trim() ? `${b.body.trim()}\n` : 'A board of cards and arrows. Open it in Quire to see it laid out.\n';
   return stringifyFrontmatter(doc, body);
+}
+
+/* ---------- Progress, stash and to-dos ---------- */
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readProgress(data: Record<string, unknown>): Progress {
+  const days: Record<string, number> = {};
+  const raw = data.days && typeof data.days === 'object' ? (data.days as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(raw)) if (DATE.test(k) && typeof v === 'number') days[k] = v;
+  return { baseline: num(data.baseline, 0), days };
+}
+
+function composeProgress(p: Progress | null, source: Source | undefined): string {
+  const doc = source ? source.doc.clone() : new YAML.Document({ type: 'progress' });
+  setField(doc, 'baseline', p?.baseline ?? 0);
+  setField(doc, 'days', p ? Object.fromEntries(Object.entries(p.days).sort(([a], [b]) => a.localeCompare(b))) : {});
+  return stringifyFrontmatter(doc, source?.body ?? 'Words in the book at the end of each day of writing. Quire keeps this up to date.\n');
+}
+
+/** "## 2026-12-18 · From Chapter 3" headings, each followed by the passage. */
+function readStash(body: string): StashItem[] {
+  const out: StashItem[] = [];
+  for (const part of body.split(/^## /m).slice(1)) {
+    const nl = part.indexOf('\n');
+    const head = (nl < 0 ? part : part.slice(0, nl)).trim();
+    const m = /^(\d{4}-\d{2}-\d{2})(?:\s*·\s*(?:From\s+)?(.*))?$/.exec(head);
+    out.push({ date: m?.[1] ?? '', from: m?.[2]?.trim() ?? (m ? '' : head), text: (nl < 0 ? '' : part.slice(nl + 1)).trim() });
+  }
+  return out;
+}
+
+function composeStash(items: StashItem[], source: Source | undefined): string {
+  const doc = source ? source.doc.clone() : new YAML.Document({ type: 'stash' });
+  const intro = 'Passages cut from the book but kept for later. Newest first.\n';
+  const body = items.map((i) => `## ${i.date || 'Undated'}${i.from ? ` · From ${i.from}` : ''}\n\n${i.text.trim()}\n`).join('\n');
+  return stringifyFrontmatter(doc, `${intro}\n${body}`);
+}
+
+/** Obsidian task lines: "- [ ] Draft chapter 4 📅 2026-12-20". */
+function readTodos(body: string): Todo[] {
+  return body.split('\n').flatMap((line) => {
+    const m = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    if (!m) return [];
+    const due = /\s*📅\s*(\d{4}-\d{2}-\d{2})/.exec(m[2]);
+    return [{ done: m[1] !== ' ', due: due?.[1] ?? '', text: m[2].replace(/\s*📅\s*\d{4}-\d{2}-\d{2}/, '').trim() }];
+  });
+}
+
+function composeTodos(todos: Todo[], source: Source | undefined): string {
+  const doc = source ? source.doc.clone() : new YAML.Document({ type: 'todo' });
+  const lines = todos.map((t) => `- [${t.done ? 'x' : ' '}] ${t.text.replace(/\n/g, ' ').trim()}${t.due ? ` 📅 ${t.due}` : ''}`);
+  return stringifyFrontmatter(doc, `${lines.join('\n')}\n`);
 }

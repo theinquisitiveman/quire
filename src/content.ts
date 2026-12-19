@@ -1,4 +1,4 @@
-import { generateHTML, generateJSON, mergeAttributes, Node } from '@tiptap/core';
+import { generateHTML, generateJSON, Mark, mergeAttributes, Node } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
 import StarterKit from '@tiptap/starter-kit';
@@ -31,6 +31,18 @@ export const FootnoteDef = Node.create({
   renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-fn-def': node.attrs.label, class: 'fn-def' }), 0],
 });
 
+/** A comment on a passage: Obsidian's `==passage==%%comment%%`. Never printed. */
+export const Comment = Mark.create({
+  name: 'comment',
+  inclusive: false,
+  excludes: '',
+  addAttributes() {
+    return { note: { default: '', parseHTML: (el) => el.getAttribute('data-comment') ?? '', renderHTML: () => ({}) } };
+  },
+  parseHTML: () => [{ tag: 'mark[data-comment]' }],
+  renderHTML: ({ mark }) => ['mark', { 'data-comment': mark.attrs.note, class: 'comment' }, 0],
+});
+
 /** The editor schema. Everything stored as section HTML must fit it. */
 export const extensions = [
   StarterKit.configure({ heading: { levels: [2, 3, 4] }, code: false, codeBlock: false, link: false }),
@@ -38,6 +50,7 @@ export const extensions = [
   Image.configure({ inline: false }),
   FootnoteRef,
   FootnoteDef,
+  Comment,
 ];
 
 /** Pass HTML through the editor schema, dropping anything it cannot hold (scripts, styles, unknown tags). */

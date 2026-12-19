@@ -53,6 +53,10 @@ export interface Chapter {
    * book folder ("images/x.png"); footnotes are <sup data-fn> references and <div data-fn-def> notes.
    */
   html: string;
+  /** A word goal for the section (`goal:`), if set. */
+  goal?: number;
+  /** Notes about the section (`notes:`), not part of the book. */
+  notes?: string;
 }
 
 export interface Book {
@@ -67,6 +71,9 @@ export interface Book {
   language: string;
   /** The series the book belongs to (`series:` in the index note), or ''. Books in a series share a story bible. */
   series: string;
+  /** The book's word goal and the date it is due (`goal:` and `deadline:` in the index note), if set. */
+  goal?: number;
+  deadline?: string;
   chapters: Chapter[];
   theme: Theme;
 }

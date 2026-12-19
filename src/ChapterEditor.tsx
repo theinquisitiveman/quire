@@ -5,6 +5,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { EditorContent, Extension, useEditor, type Editor } from '@tiptap/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { extensions } from './content';
+import { addComment } from './comments';
 import type { Matcher } from './mentions';
 import type { Entity } from './plan';
 
@@ -16,6 +17,12 @@ interface Props {
   /** Story elements to recognise in the text; a click on one calls onMention. */
   matcher?: Matcher;
   onMention?: (path: string) => void;
+  /** The live editor, for the side panel's comments and stash. */
+  onEditor?: (editor: Editor | null) => void;
+  /** A comment was added on the selection. */
+  onComment?: () => void;
+  /** The selected passage, cut out to keep in the stash. */
+  onStash?: (text: string) => void;
 }
 
 const mentionKey = new PluginKey<DecorationSet>('story-mentions');
@@ -83,7 +90,7 @@ function typedWord(editor: Editor): { word: string; from: number } | null {
 }
 
 /** Rich-text editor for one section. Mount with `key={chapter.id}` so switching sections reloads content. */
-export function ChapterEditor({ html, imageUrl, onChange, matcher, onMention }: Props) {
+export function ChapterEditor({ html, imageUrl, onChange, matcher, onMention, onEditor, onComment, onStash }: Props) {
   const matcherRef = useRef(matcher);
   matcherRef.current = matcher;
   const mentionRef = useRef(onMention);
@@ -145,6 +152,10 @@ export function ChapterEditor({ html, imageUrl, onChange, matcher, onMention }: 
 
   const editorRef = useRef<Editor | null>(null);
   editorRef.current = editor;
+  useEffect(() => {
+    onEditor?.(editor);
+    return () => onEditor?.(null);
+  }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New or renamed elements: recolour the text.
   useEffect(() => {
@@ -154,7 +165,14 @@ export function ChapterEditor({ html, imageUrl, onChange, matcher, onMention }: 
   if (!editor) return null;
   return (
     <div className="editor" ref={box}>
-      <Toolbar editor={editor} />
+      <Toolbar editor={editor} onComment={onComment && (() => addComment(editor) && onComment())}
+        onStash={onStash && (() => {
+          const { from, to, empty } = editor.state.selection;
+          if (empty) return;
+          const text = editor.state.doc.textBetween(from, to, '\n\n');
+          editor.chain().focus().deleteSelection().run();
+          onStash(text);
+        })} />
       <EditorContent editor={editor} className="editor-body" />
       {suggest && (
         <ul className="suggest" role="listbox" aria-label="Story elements" style={{ left: suggest.left, top: suggest.top }}>
@@ -172,7 +190,7 @@ export function ChapterEditor({ html, imageUrl, onChange, matcher, onMention }: 
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, onComment, onStash }: { editor: Editor; onComment?: () => void; onStash?: () => void }) {
   const c = () => editor.chain().focus();
   const btn = (label: string, title: string, active: boolean, run: () => void) => (
     <button type="button" title={title} aria-label={title} aria-pressed={active} className={active ? 'on' : ''} onClick={run}>
@@ -198,6 +216,13 @@ function Toolbar({ editor }: { editor: Editor }) {
       <span className="sep" />
       {btn('↶', 'Undo', false, () => c().undo().run())}
       {btn('↷', 'Redo', false, () => c().redo().run())}
+      {(onComment || onStash) && <span className="sep" />}
+      {onComment && (
+        <button type="button" title="Comment on the selected passage" aria-label="Comment" disabled={editor.state.selection.empty} onClick={onComment}>💬</button>
+      )}
+      {onStash && (
+        <button type="button" title="Cut the selected passage to the stash, to keep for later" aria-label="Move to stash" disabled={editor.state.selection.empty} onClick={onStash}>⤓</button>
+      )}
     </div>
   );
 }

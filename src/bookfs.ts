@@ -206,7 +206,9 @@ export function parseSection(path: string, text: string): { chapter: Chapter; so
   const html = mapImageSources(markdownToHtml(bodyMd), (src) =>
     isExternal(src) ? src : resolvePath(dirname(path), src) ?? src,
   );
-  return { chapter: { id: path, type, title, subtitle, matter: matterOf(type, path), html }, source: { doc, bodyMd, html } };
+  const goal = typeof data.goal === 'number' && data.goal > 0 ? data.goal : undefined;
+  const notes = isStr(data.notes) && data.notes.trim() ? data.notes : undefined;
+  return { chapter: { id: path, type, title, subtitle, matter: matterOf(type, path), html, ...(goal ? { goal } : {}), ...(notes ? { notes } : {}) }, source: { doc, bodyMd, html } };
 }
 
 function composeSection(book: Book, ch: Chapter, source: Source | undefined, number: number | undefined, words: number): string {
@@ -215,6 +217,9 @@ function composeSection(book: Book, ch: Chapter, source: Source | undefined, num
   if (source?.doc.has('chapter') || (!source && ch.type === 'chapter')) setField(doc, 'chapter', number);
   setField(doc, 'subtitle', ch.subtitle.trim() || undefined);
   setField(doc, 'words', words);
+  // Only values Quire reads as its own are changed: a `goal` or `notes` of another shape is someone else's.
+  if (ch.goal || typeof doc.get('goal') === 'number') setField(doc, 'goal', ch.goal || undefined);
+  if (ch.notes?.trim() || typeof doc.get('notes') === 'string') setField(doc, 'notes', ch.notes?.trim() ? ch.notes : undefined);
   const body =
     source && ch.html === source.html
       ? source.bodyMd
@@ -297,7 +302,7 @@ const DEFAULT_THEME = JSON.stringify(THEME_PRESETS.classic);
 
 /** What the index note says about the book's structure and settings, for deciding whether to rewrite it. */
 function indexShape(book: Book, numbers: Map<string, number>): string {
-  return JSON.stringify([book.title, book.subtitle, book.author, book.publisher, book.language, book.series, book.theme, sectionLists(book, numbers, null)]);
+  return JSON.stringify([book.title, book.subtitle, book.author, book.publisher, book.language, book.series, book.goal ?? 0, book.deadline ?? '', book.theme, sectionLists(book, numbers, null)]);
 }
 
 function composeIndex(book: Book, numbers: Map<string, number>, source: IndexSource | undefined, wordsOf: WordsOf): string {
@@ -309,6 +314,8 @@ function composeIndex(book: Book, numbers: Map<string, number>, source: IndexSou
   if (book.publisher || doc.has('publisher')) setField(doc, 'publisher', book.publisher);
   if (book.language !== 'en' || doc.has('language')) setField(doc, 'language', book.language);
   if (book.series || doc.has('series')) setField(doc, 'series', book.series);
+  if (book.goal || typeof doc.get('goal') === 'number') setField(doc, 'goal', book.goal || undefined);
+  if (book.deadline || /^\d{4}-\d{2}-\d{2}$/.test(String(doc.get('deadline') ?? ''))) setField(doc, 'deadline', book.deadline || undefined);
   if (JSON.stringify(book.theme) !== DEFAULT_THEME || doc.has('quire')) setField(doc, 'quire', { theme: book.theme });
   const chapters = book.chapters.filter((c) => c.type === 'chapter').length;
   const words = book.chapters.reduce((n, c) => n + (isGenerated(c) ? 0 : wordsOf(c)), 0);
@@ -407,6 +414,8 @@ export class BookSession {
       publisher: isStr(data.publisher) ? data.publisher : '',
       language: isLanguage(data.language) ? data.language : 'en',
       series: isStr(data.series) ? data.series.trim() : '',
+      ...(typeof data.goal === 'number' && data.goal > 0 ? { goal: data.goal } : {}),
+      ...(isStr(data.deadline) && /^\d{4}-\d{2}-\d{2}$/.test(data.deadline) ? { deadline: data.deadline } : data.deadline instanceof Date ? { deadline: data.deadline.toISOString().slice(0, 10) } : {}),
       chapters: placeGenerated(chapters),
       theme: restoreTheme(quire.theme),
     };

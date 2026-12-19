@@ -71,7 +71,12 @@ export const browserFolder: Folder = {
     return [...new Set((await db.files.toArray()).map((f) => f.book))].filter(visible);
   },
   async listTree(dir) {
-    return (await db.files.where('book').equals(dir).toArray()).map((f) => f.path.slice(dir.length + 1));
+    // Files are indexed by book (the first folder); a deeper folder is listed by path prefix.
+    const prefix = `${dir}/`;
+    return (await db.files.where('book').equals(dir.split('/')[0]).toArray())
+      .filter((f) => f.path.startsWith(prefix))
+      .map((f) => f.path.slice(prefix.length))
+      .filter((rel) => rel.split('/').every(visible));
   },
   async read(path) {
     const f = await db.files.get(path);

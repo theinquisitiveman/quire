@@ -27,6 +27,7 @@ const PLAN_VIEWS: [PlanTab, string, string][] = [
   ['timeline', 'Plot grid', '▦'],
   ['outline', 'Outline', '☰'],
   ['relationships', 'Relationships', '⚭'],
+  ['todo', 'To-do', '☑'],
 ];
 const ELEMENT_ICONS: Record<EntityKind, string> = { character: '☺', place: '⌂', object: '◆', organization: '⚑', note: '✎' };
 

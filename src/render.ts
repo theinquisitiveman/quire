@@ -36,7 +36,7 @@ export function makeContext(book: Book, href: (ch: Chapter) => string, imageSrc:
 export function finishBody(ctx: RenderContext, ch: Chapter): string {
   const key = ctx.keys.get(ch.id) ?? '';
   const defs = new Map<string, string>();
-  let html = ch.html.replace(/<div[^>]*data-fn-def="([^"]*)"[^>]*>([\s\S]*?)<\/div>/g, (_m, label: string, text: string) => {
+  let html = ch.html.replace(/<mark\b[^>]*>|<\/mark>/g, '').replace(/<div[^>]*data-fn-def="([^"]*)"[^>]*>([\s\S]*?)<\/div>/g, (_m, label: string, text: string) => {
     defs.set(label, text);
     return '';
   });
