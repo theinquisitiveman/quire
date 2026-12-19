@@ -215,6 +215,10 @@ export const ENTRY_TEMPLATES: EntryTemplate[] = [
   { name: 'Basic', kind: 'place', fields: ['Type', 'Sights', 'Sounds', 'Smells', 'Significance'] },
   { name: 'Historical place', kind: 'place', fields: ['Era', 'Significance', 'Sources'] },
   { name: 'World-building', kind: 'place', fields: ['Climate', 'Culture', 'Government', 'Economy', 'History', 'Dangers'] },
+  { name: 'Basic', kind: 'object', fields: ['Type', 'Owner', 'Appearance', 'Significance'] },
+  { name: 'Magic or technology', kind: 'object', fields: ['Type', 'Origin', 'Powers', 'Limits', 'Cost'] },
+  { name: 'Basic', kind: 'organization', fields: ['Type', 'Leader', 'Members', 'Goal', 'Headquarters'] },
+  { name: 'Family or house', kind: 'organization', fields: ['Head', 'Seat', 'Motto', 'Allies', 'Enemies', 'History'] },
   { name: 'Blank', kind: 'note', fields: [] },
   { name: 'Research', kind: 'note', fields: ['Source', 'Link', 'Use in'] },
 ];

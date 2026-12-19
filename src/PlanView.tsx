@@ -156,7 +156,7 @@ export function PlanView(props: PlanViewProps) {
       ) : tab === 'relationships' ? (
         <RelationMap plan={plan} onOpen={(path) => props.onTab('character', path)} />
       ) : (
-        <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} />
+        <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab} book={book} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} onOpenSection={props.onOpenSection} />
       )}
 
       {editingCard && (

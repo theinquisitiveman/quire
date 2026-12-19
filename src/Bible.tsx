@@ -2,18 +2,22 @@ import { useEffect, useState } from 'react';
 import { allPaths, cardKey, ENTITY_KINDS, moveField, notePath, parseList, removeEntity, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
 import type { PlanSession } from './planfs';
 import { RELATION_TYPES, relationsOf, removeRelation, updateRelation, type RelationView } from './relations';
+import { appearances } from './mentions';
+import { chapterNumbers, displayTitle, type Book } from './model';
 import { ENTRY_TEMPLATES } from './structures';
 import { CommitInput } from './ui';
 
 /** Characters, places or notes: a searchable list grouped by category, and the selected entry. */
-export function Bible({ kind, plan, session, onPlan, onEditCard, open }: {
+export function Bible({ kind, book, plan, session, onPlan, onEditCard, open, onOpenSection }: {
   kind: EntityKind;
+  book: Book;
   plan: Plan;
   session: PlanSession;
   onPlan: (fn: (p: Plan) => Plan) => void;
   onEditCard: (path: string) => void;
   /** The entry to show first. */
   open?: string;
+  onOpenSection: (id: string) => void;
 }) {
   const info = ENTITY_KINDS[kind];
   const [query, setQuery] = useState('');
@@ -32,7 +36,7 @@ export function Bible({ kind, plan, session, onPlan, onEditCard, open }: {
     const path = notePath(`${session.root(scope)}/${info.folder}`, `New ${info.label.toLowerCase()}`, allPaths(plan));
     const entity: Entity = {
       kind, scope, path, name: path.slice(path.lastIndexOf('/') + 1, -3), category: '', image: '', tags: [],
-      fields: template.fields.map((key) => ({ key, value: '' })), relationships: [], body: '',
+      aliases: [], fields: template.fields.map((key) => ({ key, value: '' })), relationships: [], body: '',
     };
     onPlan((p) => ({ ...p, entities: [...p.entities, entity] }));
     setSelected(path);
@@ -64,7 +68,7 @@ export function Bible({ kind, plan, session, onPlan, onEditCard, open }: {
         ))}
       </aside>
       {current ? (
-        <EntryEditor key={current.path} entry={current} plan={plan} session={session} onPlan={onPlan} onEditCard={onEditCard}
+        <EntryEditor key={current.path} entry={current} book={book} onOpenSection={onOpenSection} plan={plan} session={session} onPlan={onPlan} onEditCard={onEditCard}
           onSelect={setSelected} onDeleted={() => setSelected(null)} />
       ) : (
         <p className="hint bible-empty">Choose {info.label === 'Place' ? 'a place' : `a ${info.label.toLowerCase()}`} or make a new one. Each is a note in your book’s Planning folder{series ? ', or in the series bible shared by the series' : ''}.</p>
@@ -73,8 +77,10 @@ export function Bible({ kind, plan, session, onPlan, onEditCard, open }: {
   );
 }
 
-function EntryEditor({ entry, plan, session, onPlan, onEditCard, onSelect, onDeleted }: {
+function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEditCard, onSelect, onDeleted }: {
   entry: Entity;
+  book: Book;
+  onOpenSection: (id: string) => void;
   plan: Plan;
   session: PlanSession;
   onPlan: (fn: (p: Plan) => Plan) => void;
@@ -147,6 +153,7 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onSelect, onDel
             </label>
             <label>Tags<CommitInput value={entry.tags.join(', ')} onCommit={(v) => set({ tags: parseList(v) })} placeholder="comma-separated" /></label>
           </div>
+          <label>Also known as<CommitInput value={entry.aliases.join(', ')} onCommit={(v) => set({ aliases: parseList(v) })} placeholder="Nicknames and other names, comma-separated" /></label>
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -191,6 +198,7 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onSelect, onDel
           ) : <p className="hint">Not in any scene yet. Add it from a scene card.</p>}
         </section>
       )}
+      <MentionedIn entry={entry} book={book} onOpenSection={onOpenSection} />
       <div className="form-actions">
         <button className="link danger" onClick={remove}>Delete {ENTITY_KINDS[entry.kind].label.toLowerCase()}</button>
       </div>
@@ -249,5 +257,21 @@ function Relationships({ entry, plan, onPlan, onSelect }: {
         </form>
       ) : <p className="hint">Add another character to relate them.</p>}
     </fieldset>
+  );
+}
+
+/** Sections of the manuscript that name the entry (or one of its other names). */
+function MentionedIn({ entry, book, onOpenSection }: { entry: Entity; book: Book; onOpenSection: (id: string) => void }) {
+  const found = appearances(book, entry);
+  const numbers = chapterNumbers(book);
+  return (
+    <section className="appears">
+      <h3>Mentioned in</h3>
+      {found.length ? (
+        <ul>{found.map(({ chapter, count }) => (
+          <li key={chapter.id}><button className="link" onClick={() => onOpenSection(chapter.id)}>{displayTitle(chapter, numbers.get(chapter.id))}</button> <span className="hint">{count}×</span></li>
+        ))}</ul>
+      ) : <p className="hint">Not named in the manuscript yet{entry.aliases.length ? ' (by name or by its other names)' : ''}.</p>}
+    </section>
   );
 }

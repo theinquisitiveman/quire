@@ -27,7 +27,7 @@ const PLAN_VIEWS: [PlanTab, string, string][] = [
   ['outline', 'Outline', '☰'],
   ['relationships', 'Relationships', '⚭'],
 ];
-const ELEMENT_ICONS: Record<EntityKind, string> = { character: '☺', place: '⌂', note: '✎' };
+const ELEMENT_ICONS: Record<EntityKind, string> = { character: '☺', place: '⌂', object: '◆', organization: '⚑', note: '✎' };
 
 /**
  * The book's navigator, as in LivingWriter: the manuscript as a tree (parts, chapters,

@@ -13,6 +13,8 @@ import { PlanView, type PlanTab } from './PlanView';
 import { Sidebar, type View } from './Sidebar';
 import { ACCENTS, setAppearance, useAppearance, type Accent } from './appearance';
 import { saveFile } from './platform';
+import { ElementPanel } from './ElementPanel';
+import { Matcher } from './mentions';
 import { Preview } from './Preview';
 import { printBook } from './print';
 import { ThemePanel } from './ThemePanel';
@@ -42,7 +44,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const [panelOpen, setPanelOpen] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'preview' | 'theme'>('preview');
+  const [panel, setPanel] = useState<'preview' | 'theme' | 'elements'>('preview');
+  /** The story element shown in the side panel. */
+  const [focusEntity, setFocusEntity] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [busy, setBusy] = useState<string | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
@@ -227,6 +231,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   }
 
   const { book, plan } = work;
+  const matcher = matcherFor(plan);
   const numbers = chapterNumbers(book);
   const selected = book.chapters.find((c) => c.id === selectedId) ?? book.chapters[0];
   const totalWords = book.chapters.reduce((n, c) => n + (CHAPTER_TYPES[c.type].generated ? 0 : wordCount(c.html)), 0);
@@ -446,6 +451,8 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
               html={selected.html}
               imageUrl={(p) => session.imageUrl(p)}
               onChange={(html) => updateChapter(selected.id, { html })}
+              matcher={matcher}
+              onMention={(path) => { setFocusEntity(path); setPanel('elements'); setPanelOpen(true); }}
             />
             <p className="footer-count">{wordCount(selected.html).toLocaleString()} words in this section</p>
           </>
@@ -457,11 +464,15 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         <aside className="panel">
           <div className="segmented" role="tablist" aria-label="Side panel">
             <button role="tab" aria-selected={panel === 'preview'} className={panel === 'preview' ? 'on' : ''} onClick={() => setPanel('preview')}>Preview</button>
+            <button role="tab" aria-selected={panel === 'elements'} className={panel === 'elements' ? 'on' : ''} onClick={() => setPanel('elements')}>Elements</button>
             <button role="tab" aria-selected={panel === 'theme'} className={panel === 'theme' ? 'on' : ''} onClick={() => setPanel('theme')}>Formatting</button>
           </div>
           {panel === 'preview'
             ? selected && <Preview book={book} chapter={selected} session={session} />
-            : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
+            : panel === 'elements'
+              ? <ElementPanel chapter={selected} plan={plan} matcher={matcher} session={planSession} focus={focusEntity} onFocus={setFocusEntity}
+                  onOpen={(e) => showView(e.kind, e.path)} />
+              : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
         </aside>
       )}
       </>)}
@@ -497,6 +508,14 @@ export function AppearanceMenu() {
     </Menu>
   );
 }
+/** One matcher per set of story elements, so the editor recolours only when they change. */
+const matchers = new WeakMap<Plan['entities'], Matcher>();
+function matcherFor(plan: Plan): Matcher {
+  let m = matchers.get(plan.entities);
+  if (!m) matchers.set(plan.entities, (m = new Matcher(plan.entities)));
+  return m;
+}
+
 /** Front matter goes after existing front matter, body after the current body section, back matter at the end. */
 function insertByMatter(chapters: Chapter[], ch: Chapter, afterId?: string): Chapter[] {
   const matter = ch.matter;

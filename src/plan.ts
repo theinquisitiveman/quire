@@ -7,12 +7,14 @@ import { displayTitle, chapterNumbers, printedTitle, safeName, uniqueName, type 
  * ([[Ada]]) reach them. Cards refer to beats, plotlines, characters and places by name.
  */
 
-export type EntityKind = 'character' | 'place' | 'note';
+export type EntityKind = 'character' | 'place' | 'object' | 'organization' | 'note';
 export type Scope = 'book' | 'series';
 
 export const ENTITY_KINDS: Record<EntityKind, { label: string; plural: string; folder: string }> = {
   character: { label: 'Character', plural: 'Characters', folder: 'Characters' },
   place: { label: 'Place', plural: 'Places', folder: 'Places' },
+  object: { label: 'Object', plural: 'Objects', folder: 'Objects' },
+  organization: { label: 'Organisation', plural: 'Organisations', folder: 'Organizations' },
   note: { label: 'Note', plural: 'Notes', folder: 'Notes' },
 };
 
@@ -46,6 +48,8 @@ export interface Entity {
   /** Image path relative to the library folder, or ''. */
   image: string;
   tags: string[];
+  /** Other names the entry goes by (Obsidian's `aliases`), also recognised in the manuscript. */
+  aliases: string[];
   /** Custom fields: the note's other frontmatter keys with plain values, in order. */
   fields: Field[];
   /** Ties to other characters (characters only). */

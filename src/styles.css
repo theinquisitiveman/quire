@@ -387,3 +387,43 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   .device { width: 100%; max-width: 340px; }
   .main.plan-main { min-height: 80vh; }
 }
+
+/* Story elements in the text */
+.editor { position: relative; }
+.editor-body .tiptap .mention { background: color-mix(in srgb, var(--accent-bright) 14%, transparent); border-bottom: 1.5px solid color-mix(in srgb, var(--accent-bright) 70%, transparent); border-radius: 3px; cursor: pointer; }
+.editor-body .tiptap .mention:hover { background: color-mix(in srgb, var(--accent-bright) 26%, transparent); }
+.suggest { position: absolute; z-index: 10; list-style: none; margin: 0; padding: 4px; min-width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(30 39 46 / 16%); font-size: 13px; }
+.suggest li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.suggest li span { color: var(--muted); font-size: 12px; }
+.suggest li.on { background: var(--accent-soft); color: var(--accent); }
+.suggest .suggest-hint { cursor: default; font-size: 11px; color: var(--muted); justify-content: center; border-top: 1px solid var(--line); border-radius: 0; margin-top: 2px; }
+
+/* Elements in the side panel */
+.element-panel { display: grid; gap: 10px; align-content: start; }
+.element-panel h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.element-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.element-list button { width: 100%; justify-content: flex-start; gap: 10px; background: var(--surface); box-shadow: var(--shadow); border-color: transparent; padding: 8px 10px; }
+.element-list .name { font-weight: 600; }
+.element-list .hint { margin-left: auto; font-size: 12px; }
+.kind-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-bright); flex: none; }
+.kind-place, .kind-dot.kind-place { --kind: #25c783; }
+.kind-object { --kind: #fcc315; }
+.kind-organization { --kind: #ab79ff; }
+.kind-note { --kind: #a3a7a9; }
+.kind-character { --kind: #389dfd; }
+.kind-dot { background: var(--kind, var(--accent-bright)); }
+.element-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; box-shadow: var(--shadow); }
+.element-card .back { justify-self: start; padding: 0; }
+.element-card header { display: flex; gap: 12px; align-items: center; }
+.element-card header img, .element-card .avatar { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex: none; }
+.element-card .avatar { display: grid; place-items: center; font: 700 26px var(--ui-font); color: #fff; background: var(--kind, var(--accent-bright)); }
+.element-card h3 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
+.element-card header p { margin: 2px 0 0; font-size: 12px; }
+.element-card dl { margin: 0; display: grid; gap: 6px; }
+.element-card dl div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.element-card dt { color: var(--muted); font-size: 12px; }
+.element-card dd { margin: 0; white-space: pre-wrap; }
+.element-card h4 { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.element-body { margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 1.55; }
+.rel-list { margin: 0; padding-left: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }

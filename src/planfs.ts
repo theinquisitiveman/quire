@@ -241,6 +241,7 @@ function readEntity(path: string, kind: EntityKind, scope: Scope, root: string, 
     category: isStr(data.category) ? data.category : '',
     image: image && !/^[a-z][a-z0-9+.-]*:/i.test(image) && !image.split('/').includes('..') ? `${root.replace(/\/Planning$/, '')}/${image}` : '',
     tags: strings(data.tags),
+    aliases: strings(data.aliases),
     fields: Object.entries(data)
       .filter(([k, v]) => !RESERVED.has(k) && plain(v))
       .map(([key, v]) => ({ key, value: v === null ? '' : String(v) })),
@@ -313,6 +314,7 @@ function composeEntity(e: Entity, source: Source | undefined, root: string): str
   const base = root.replace(/\/Planning$/, '') + '/';
   setField(doc, 'image', e.image.startsWith(base) ? e.image.slice(base.length) : undefined);
   list(doc, 'tags', e.tags);
+  list(doc, 'aliases', e.aliases);
   const keep = new Set(e.fields.map((f) => f.key));
   for (const item of doc.contents && YAML.isMap(doc.contents) ? [...doc.contents.items] : []) {
     const key = YAML.isScalar(item.key) ? String(item.key.value) : String(item.key);
