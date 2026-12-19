@@ -128,6 +128,7 @@ function printPageCss(book: Book): string {
 .matter-body, .matter-back { page: main; }
 section.ch { break-before: right; }
 section.ch-copyright { break-before: left; }
+section.ch-subchapter, section.ch-scene { break-before: auto; }
 .running { string-set: chaptertitle content(text); }
 `;
 }

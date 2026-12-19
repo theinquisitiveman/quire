@@ -41,3 +41,37 @@ export function CommitInput({ value, onCommit, ...rest }: { value: string; onCom
       }} />
   );
 }
+
+/** A drop-down menu: a button that opens a list of actions, closed by choosing one, Escape or a click elsewhere. */
+export function Menu({ label, title, children, align = 'left', className = '', keepOpen = false }: {
+  label: ReactNode;
+  title?: string;
+  children: ReactNode;
+  align?: 'left' | 'right';
+  className?: string;
+  /** Stay open after a choice (for settings tried one after another). */
+  keepOpen?: boolean;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = ref.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !d.contains(e.target as Node)) d.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
+  return (
+    <details ref={ref} className={`menu ${className}`}>
+      <summary className="button" title={title}>{label}</summary>
+      <div className={`menu-pop ${align}`} role="menu" onClick={(e) => {
+        if (!keepOpen && (e.target as HTMLElement).closest('button') && ref.current) ref.current.open = false;
+      }}>{children}</div>
+    </details>
+  );
+}

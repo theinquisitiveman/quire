@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { displayTitle, printedTitle, escapeHtml, type Book, type Chapter } from './model';
+import { continuesChapter, displayTitle, printedTitle, escapeHtml, type Book, type Chapter } from './model';
 import { imagePaths, mimeOf } from './bookfs';
 import { makeContext, renderSection, tocEntries } from './render';
 import { themeCss } from './themes';
@@ -52,8 +52,14 @@ export async function buildEpub(book: Book, readImage: ReadImage = async () => n
     imageItems.push(`<item id="img${images.size}" href="${name}" media-type="${type}"/>`);
   }
   const ctx = makeContext(book, (c) => fileName(c), (p) => images.get(p));
+  // A subchapter or scene goes in the file of the section it continues, so readers don't start a new page.
+  const leader = new Map<string, Chapter>();
+  for (const c of book.chapters) {
+    const prev = leader.get(book.chapters[book.chapters.indexOf(c) - 1]?.id ?? '');
+    leader.set(c.id, continuesChapter(c.type) && prev && prev.type !== 'toc' && prev.type !== 'title' ? prev : c);
+  }
   function fileName(c: Chapter) {
-    return `${ctx.keys.get(c.id)}.xhtml`;
+    return `${ctx.keys.get(leader.get(c.id)!.id)}.xhtml`;
   }
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
@@ -85,9 +91,10 @@ ${navLinks}
     ),
   );
 
-  const content = book.chapters.filter((c) => c.type !== 'toc');
+  const content = book.chapters.filter((c) => c.type !== 'toc' && leader.get(c.id) === c);
   for (const ch of content) {
-    zip.file(`OEBPS/${fileName(ch)}`, xhtmlPage(book, printedTitle(displayTitle(ch, ctx.numbers.get(ch.id))), toXhtml(renderSection(ctx, ch))));
+    const parts = book.chapters.filter((c) => leader.get(c.id) === ch).map((c) => renderSection(ctx, c)).join('\n');
+    zip.file(`OEBPS/${fileName(ch)}`, xhtmlPage(book, printedTitle(displayTitle(ch, ctx.numbers.get(ch.id))), toXhtml(parts)));
   }
 
   const manifest = [
@@ -96,7 +103,7 @@ ${navLinks}
     ...imageItems,
     ...content.map((c) => `<item id="${ctx.keys.get(c.id)}" href="${fileName(c)}" media-type="application/xhtml+xml"/>`),
   ];
-  const spine = book.chapters.map((c) =>
+  const spine = book.chapters.filter((c) => leader.get(c.id) === c).map((c) =>
     c.type === 'toc' ? '<itemref idref="nav"/>' : `<itemref idref="${ctx.keys.get(c.id)}"/>`,
   );
   const stamp = modified.toISOString().replace(/\.\d{3}Z$/, 'Z');

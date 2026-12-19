@@ -19,6 +19,8 @@ export const CHAPTER_TYPES = {
   prologue: { label: 'Prologue', matter: 'body', heading: true, inToc: true, generated: false },
   part: { label: 'Part', matter: 'body', heading: true, inToc: true, generated: false },
   chapter: { label: 'Chapter', matter: 'body', heading: true, inToc: true, generated: false },
+  subchapter: { label: 'Subchapter', matter: 'body', heading: true, inToc: false, generated: false },
+  scene: { label: 'Scene', matter: 'body', heading: false, inToc: false, generated: false },
   epilogue: { label: 'Epilogue', matter: 'body', heading: true, inToc: true, generated: false },
   afterword: { label: 'Afterword', matter: 'back', heading: true, inToc: true, generated: false },
   acknowledgments: { label: 'Acknowledgments', matter: 'back', heading: true, inToc: true, generated: false },
@@ -29,6 +31,9 @@ export const CHAPTER_TYPES = {
 } as const satisfies Record<string, { label: string; matter: Matter; heading: boolean; inToc: boolean; generated: boolean }>;
 
 export type ChapterType = keyof typeof CHAPTER_TYPES;
+
+/** Sections that carry on the chapter before them, on the same page: a subchapter under its heading, a scene after a scene break. */
+export const continuesChapter = (type: ChapterType) => type === 'subchapter' || type === 'scene';
 
 /** Older type names still accepted when reading. */
 export const TYPE_ALIASES: Record<string, ChapterType> = { 'about-author': 'about-the-author', 'about the author': 'about-the-author' };

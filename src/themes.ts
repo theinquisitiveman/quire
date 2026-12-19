@@ -87,6 +87,9 @@ p { margin: 0; text-align: ${t.justify ? 'justify' : 'left'}; ${print ? 'orphans
 .ch-subtitle { margin: 0.8em 0 0; font-style: italic; font-size: 1.05em; text-align: inherit; }
 .ch-part .ch-head { margin-top: ${print ? '2.2in' : '30%'}; }
 .ch-part .ch-title { font-size: 2.1em; }
+.ch-subchapter .ch-head { margin: 2em 0 1em; }
+.ch-subchapter .ch-title { font-size: 1.3em; }
+.ch-scene > .ch-body::before { content: ${cssString(t.sceneBreak || '* * *')}; display: block; text-align: center; letter-spacing: 0.3em; margin: 1.2em 0; }
 .ch-body img { display: block; max-width: 100%; max-height: ${print ? '3.4in' : '80vh'}; margin: 1em auto; ${print ? 'break-inside: avoid;' : ''} }
 .ch-body img + p > em:only-child, .ch-body p:has(> img) + p > em:only-child { display: block; text-align: center; font-size: 0.85em; }
 sup.fn-ref { font-size: 0.7em; line-height: 0; }

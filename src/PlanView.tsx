@@ -10,8 +10,7 @@ import { RelationMap } from './RelationMap';
 import { STRUCTURES, type Structure } from './structures';
 import { CommitInput, Modal } from './ui';
 
-type Tab = 'timeline' | 'outline' | 'relationships' | EntityKind;
-const TABS: [Tab, string][] = [['timeline', 'Timeline'], ['outline', 'Outline'], ['character', 'Characters'], ['relationships', 'Relationships'], ['place', 'Places'], ['note', 'Notes']];
+export type PlanTab = 'timeline' | 'outline' | 'relationships' | EntityKind;
 const ZOOMS = { S: 150, M: 210, L: 280 } as const;
 
 export interface PlanViewProps {
@@ -23,15 +22,16 @@ export interface PlanViewProps {
   onOpenSection: (id: string) => void;
   /** Start a new chapter for a card and link it. */
   onWriteCard: (card: Card) => void;
-  onExport: () => void;
-  busy: boolean;
+  /** Which part of the plan is shown, chosen in the sidebar. */
+  tab: PlanTab;
+  /** A bible entry to show first. */
+  openEntry?: string;
+  onTab: (tab: PlanTab, openEntry?: string) => void;
 }
 
 export function PlanView(props: PlanViewProps) {
   const { book, plan, onPlan } = props;
-  const [tab, setTab] = useState<Tab>('timeline');
-  /** A bible entry to show when its tab opens (from the relationship map). */
-  const [openEntry, setOpenEntry] = useState<string | undefined>();
+  const { tab, openEntry } = props;
   const [filter, setFilter] = useState<CardFilter>(emptyFilter);
   const [hidden, setHidden] = useState<string[]>([]);
   const [vertical, setVertical] = useState(false);
@@ -106,13 +106,9 @@ export function PlanView(props: PlanViewProps) {
 
   return (
     <div className="plan">
-      <div className="plan-bar">
-        <div className="segmented" role="tablist" aria-label="Plan">
-          {TABS.map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setOpenEntry(undefined); }}>{label}</button>
-          ))}
-        </div>
-        {(tab === 'timeline' || tab === 'outline') && timelineTools}
+      {(tab === 'timeline' || tab === 'outline') && <div className="plan-bar">
+        <h2 className="view-title">{tab === 'timeline' ? 'Plot grid' : 'Outline'}</h2>
+        {timelineTools}
         {tab === 'timeline' && (
           <>
             <button onClick={() => setVertical((v) => !v)} aria-pressed={vertical} title="Swap rows and columns">{vertical ? 'Vertical' : 'Horizontal'}</button>
@@ -123,8 +119,7 @@ export function PlanView(props: PlanViewProps) {
             </label>
           </>
         )}
-        <button className="push" disabled={props.busy} onClick={props.onExport}>Export plan (DOCX)</button>
-      </div>
+      </div>}
 
       {(tab === 'timeline' || tab === 'outline') && plan.plotlines.length > 1 && (
         <div className="plotline-toggles" aria-label="Plotlines shown">
@@ -159,7 +154,7 @@ export function PlanView(props: PlanViewProps) {
       ) : tab === 'outline' ? (
         <Outline book={book} plan={plan} hidden={hidden} filter={filter} onEdit={setEditing} onOpenSection={props.onOpenSection} onWriteCard={props.onWriteCard} />
       ) : tab === 'relationships' ? (
-        <RelationMap plan={plan} onOpen={(path) => { setOpenEntry(path); setTab('character'); }} />
+        <RelationMap plan={plan} onOpen={(path) => props.onTab('character', path)} />
       ) : (
         <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} />
       )}

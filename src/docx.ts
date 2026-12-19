@@ -122,8 +122,11 @@ export async function manuscriptDocx(book: Book, readImage: ReadImage): Promise<
   ];
   for (const ch of book.chapters) {
     if (isGenerated(ch)) continue;
-    children.push(new Paragraph({ children: [new PageBreak()] }));
-    if (CHAPTER_TYPES[ch.type].heading) {
+    if (ch.type === 'scene') children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 240 }, children: [new TextRun('*  *  *')] }));
+    else if (ch.type !== 'subchapter') children.push(new Paragraph({ children: [new PageBreak()] }));
+    if (ch.type === 'subchapter') {
+      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(printedTitle(displayTitle(ch)))] }));
+    } else if (CHAPTER_TYPES[ch.type].heading) {
       const n = numbers.get(ch.id);
       const label = ch.type === 'chapter' || ch.type === 'part' ? `${CHAPTER_TYPES[ch.type].label} ${n}` : '';
       const title = ch.title.trim() ? printedTitle(ch.title.trim()) : '';

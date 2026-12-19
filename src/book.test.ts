@@ -386,6 +386,31 @@ describe('EPUB', () => {
     expect(await zip.file('OEBPS/s5.xhtml')!.async('string')).toContain('src="images/img1.png"');
   });
 
+  it('keeps a scene and a subchapter in the file of the chapter they continue, and saves their type', async () => {
+    const folder = memFolder();
+    seedBook(folder);
+    const s = new BookSession(folder, B);
+    const { book } = await s.load();
+    const chapter = book.chapters.find((c) => c.type === 'chapter')!;
+    const sub = s.newSection(book, { type: 'subchapter', title: 'At the quay', html: '<p>Sub text.</p>' }, chapter.id);
+    const scene = s.newSection(book, { type: 'scene', title: 'Night', html: '<p>Scene text.</p>' }, sub.id);
+    const at = book.chapters.indexOf(chapter) + 1;
+    const next = { ...book, chapters: [...book.chapters.slice(0, at), sub, scene, ...book.chapters.slice(at)] };
+    await s.save(next);
+    expect(folder.files.get(`${B}/${scene.id}`)).toContain('type: scene');
+    const reloaded = (await new BookSession(folder, B).load()).book;
+    expect(reloaded.chapters.slice(at - 1, at + 2).map((c) => c.type)).toEqual(['chapter', 'subchapter', 'scene']);
+
+    const zip = await JSZip.loadAsync(await (await buildEpub(next, (p) => s.readImage(p))).arrayBuffer());
+    const opf = await zip.file('OEBPS/content.opf')!.async('string');
+    expect(opf.match(/<itemref /g)).toHaveLength(next.chapters.length - 2);
+    const file = await zip.file(`OEBPS/s${at}.xhtml`)!.async('string');
+    expect(file).toContain('Sub text.');
+    expect(file).toContain('Scene text.');
+    expect(file).toContain('ch-scene');
+    expect(new DOMParser().parseFromString(file, 'application/xhtml+xml').getElementsByTagName('parsererror')).toHaveLength(0);
+  });
+
   it('closes void elements when converting to XHTML', () => {
     expect(toXhtml('<p>a<br>b</p><hr>')).toBe('<p>a<br />b</p><hr />');
   });

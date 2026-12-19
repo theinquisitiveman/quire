@@ -9,12 +9,14 @@ import { markdownToHtml } from './markdown';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, placeGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
 import type { Card, Plan } from './plan';
 import { PlanSession } from './planfs';
-import { PlanView } from './PlanView';
+import { PlanView, type PlanTab } from './PlanView';
+import { Sidebar, type View } from './Sidebar';
+import { ACCENTS, setAppearance, useAppearance, type Accent } from './appearance';
 import { saveFile } from './platform';
 import { Preview } from './Preview';
 import { printBook } from './print';
 import { ThemePanel } from './ThemePanel';
-import { CommitInput } from './ui';
+import { CommitInput, Menu } from './ui';
 import { slug } from './util';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -32,7 +34,12 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const planSession = useMemo(() => new PlanSession(folder, dir), [folder, dir]);
   useEffect(() => () => { session.close(); planSession.close(); }, [session, planSession]);
   const [work, setWork] = useState<Work | null | undefined>(undefined);
-  const [mode, setMode] = useState<'write' | 'plan'>('write');
+  const [view, setView] = useState<View>('write');
+  /** A story element to show first when its list opens. */
+  const [openEntry, setOpenEntry] = useState<string | undefined>();
+  /** Sections open as tabs above the editor. */
+  const [tabs, setTabs] = useState<string[]>([]);
+  const [panelOpen, setPanelOpen] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<'preview' | 'theme'>('preview');
@@ -171,7 +178,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) in Plan mode. In a text field they stay the field's own undo.
   useEffect(() => {
-    if (mode !== 'plan') return;
+    if (view === 'write') return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const key = e.key.toLowerCase();
@@ -184,7 +191,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, stepPlan]);
+  }, [view, stepPlan]);
 
   // A book that joins, leaves or changes series gets that series' bible: save, then reload the plan.
   const series = work?.book.series;
@@ -227,8 +234,22 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const addSection = (type: ChapterType) => {
     const ch = session.newSection(book, { type, title: '', html: '<p></p>' }, selected?.id);
     update((b) => ({ ...b, chapters: placeGenerated(insertByMatter(b.chapters, ch, selected?.id)) }));
-    setSelectedId(ch.id);
+    openSection(ch.id);
   };
+
+  /** Move a section before another of the same matter, or to the end of its matter. */
+  const moveTo = (id: string, beforeId: string | null) =>
+    update((b) => {
+      const chapters = b.chapters.filter((c) => !isGenerated(c));
+      const i = chapters.findIndex((c) => c.id === id);
+      if (i < 0) return b;
+      const [ch] = chapters.splice(i, 1);
+      let at = beforeId ? chapters.findIndex((c) => c.id === beforeId) : -1;
+      if (at >= 0 && chapters[at].matter !== ch.matter) return b;
+      if (at < 0) at = chapters.findLastIndex((c) => c.matter === ch.matter) + 1 || chapters.findLastIndex((c) => ({ front: 0, body: 1, back: 2 })[c.matter] < ({ front: 0, body: 1, back: 2 })[ch.matter]) + 1;
+      chapters.splice(at, 0, ch);
+      return { ...b, chapters: placeGenerated(chapters) };
+    });
 
   /** Move a section past its neighbour, skipping the generated title page and contents. */
   const move = (id: string, delta: number) =>
@@ -244,6 +265,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const remove = (ch: Chapter) => {
     if (!confirm(`Delete “${displayTitle(ch, numbers.get(ch.id))}”? Its note is deleted too. This cannot be undone.`)) return;
     update((b) => ({ ...b, chapters: placeGenerated(b.chapters.filter((c) => c.id !== ch.id)) }));
+    setTabs((t) => t.filter((x) => x !== ch.id));
     if (ch.id === selectedId) setSelectedId(book.chapters.find((c) => c.id !== ch.id)?.id ?? null);
   };
 
@@ -273,15 +295,28 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         chapters = insertByMatter(chapters, ch, anchor);
       }
       update((b) => ({ ...b, chapters: placeGenerated(chapters) }));
-      setSelectedId(added[0].id);
+      openSection(added[0].id);
     });
 
   const name = slug(book.title);
 
-  const openSection = (id: string) => {
+  function openSection(id: string) {
     setSelectedId(id);
-    setMode('write');
+    setView('write');
+    setTabs((t) => (t.includes(id) ? t : [...t, id]));
+  }
+  const showView = (v: PlanTab, entry?: string) => {
+    setView(v);
+    setOpenEntry(entry);
   };
+  const closeTab = (id: string) => {
+    const open = tabs.filter((x) => book.chapters.some((c) => c.id === x));
+    const rest = open.filter((x) => x !== id);
+    setTabs(rest);
+    if (id === selected?.id && rest.length) setSelectedId(rest[Math.min(open.indexOf(id), rest.length - 1)]);
+  };
+  const tabIds = [...new Set([...tabs, ...(selected ? [selected.id] : [])])].filter((id) => book.chapters.some((c) => c.id === id));
+  const tabLabel = (ch: Chapter) => (ch.type === 'chapter' && !ch.title.trim() ? `Chapter ${numbers.get(ch.id)}` : displayTitle(ch, numbers.get(ch.id)));
 
   /** A new chapter for a planned scene, after the chapter of the scene before it, linked to the card. */
   const writeCard = (card: Card) => {
@@ -308,41 +343,44 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       await saveFile(blob, what === 'book' ? `${name}.docx` : `${name}-plan.docx`);
     });
 
+  const writing = view === 'write';
   return (
-    <div className={`workspace${mode === 'plan' ? ' planning' : ''}`}>
+    <div className={`workspace${writing ? '' : ' planning'}${writing && panelOpen ? '' : ' no-panel'}`}>
       <header className="topbar">
-        <button className="link" onClick={onClose}>← Library</button>
+        <button className="link back" onClick={onClose} title="Back to the library">← Library</button>
         <h1>{book.title || 'Untitled'}</h1>
-        <div className="segmented" role="tablist" aria-label="Mode">
-          <button role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => setMode('write')}>Write</button>
-          <button role="tab" aria-selected={mode === 'plan'} className={mode === 'plan' ? 'on' : ''} onClick={() => setMode('plan')}>Plan</button>
-        </div>
-        {mode === 'plan' && (
-          <div className="undo">
-            <button disabled={!planHistory.canUndo} onClick={() => stepPlan('undo')} title="Undo the last change to the plan (⌘Z)">↶ Undo</button>
-            <button disabled={!planHistory.canRedo} onClick={() => stepPlan('redo')} title="Redo (⇧⌘Z)">↷ Redo</button>
-          </div>
-        )}
         <span className={`save ${saveState}`} role="status">
           {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Save failed'}
         </span>
         <span className="words">{totalWords.toLocaleString()} words</span>
-        <div className="actions">
-          <label className="button">
-            Import DOCX
-            <input type="file" accept=".docx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
-          </label>
-          <button disabled={!!busy} onClick={() => run('EPUB export', async () => saveFile(await buildEpub(book, (p) => session.readImage(p)), `${name}.epub`))}>
-            Export EPUB
-          </button>
-          <button disabled={!!busy} onClick={() => exportDocx('book')}>Export DOCX</button>
-          <button disabled={!!busy} onClick={() => run('Print', () => printBook(book, session))}>Print / PDF</button>
-          <button disabled={!!busy} title="The book folder as a zip, ready to unzip into Obsidian"
-            onClick={() => run('Export', async () => { await flush(); await saveFile(await exportBookZip(session), `${book.dir}.zip`); })}>
-            Export folder
-          </button>
-        </div>
         {busy && <span className="busy">{busy}…</span>}
+        <div className="actions">
+          {!writing && (
+            <div className="undo">
+              <button disabled={!planHistory.canUndo} onClick={() => stepPlan('undo')} title="Undo the last change to the plan (⌘Z)" aria-label="Undo">↶</button>
+              <button disabled={!planHistory.canRedo} onClick={() => stepPlan('redo')} title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
+            </div>
+          )}
+          <AppearanceMenu />
+          <Menu label="Import / export ▾" align="right">
+            <label className="menu-item">
+              Import DOCX…
+              <input type="file" accept=".docx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
+            </label>
+            <hr />
+            <button role="menuitem" disabled={!!busy} onClick={() => run('EPUB export', async () => saveFile(await buildEpub(book, (p) => session.readImage(p)), `${name}.epub`))}>Export EPUB</button>
+            <button role="menuitem" disabled={!!busy} onClick={() => exportDocx('book')}>Export Word (DOCX)</button>
+            <button role="menuitem" disabled={!!busy} onClick={() => run('Print', () => printBook(book, session))}>Print / PDF</button>
+            <button role="menuitem" disabled={!!busy} onClick={() => exportDocx('plan')}>Export plan (DOCX)</button>
+            <button role="menuitem" disabled={!!busy} title="The book folder as a zip, ready to unzip into Obsidian"
+              onClick={() => run('Export', async () => { await flush(); await saveFile(await exportBookZip(session), `${book.dir}.zip`); })}>
+              Export book folder (zip)
+            </button>
+          </Menu>
+          {writing && (
+            <button className={`icon-button${panelOpen ? ' on' : ''}`} aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)} title={panelOpen ? 'Hide the side panel' : 'Show the side panel'} aria-label="Side panel">◧</button>
+          )}
+        </div>
       </header>
       {notices.length > 0 && (
         <div className="notices" role="status">
@@ -351,44 +389,30 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         </div>
       )}
 
-      {mode === 'plan' ? (
-        <PlanView book={book} plan={plan} session={planSession} onPlan={updatePlan} onOpenSection={openSection}
-          onWriteCard={writeCard} onExport={() => exportDocx('plan')} busy={!!busy} />
-      ) : (<>
-      <nav className="sidebar" aria-label="Sections">
-        <ol className="sections">
-          {book.chapters.map((ch) => (
-            <li key={ch.id} className={`${ch.id === selected?.id ? 'on' : ''} matter-${ch.matter} type-${ch.type}`}>
-              <button className="pick" onClick={() => setSelectedId(ch.id)} title={isGenerated(ch) ? 'Generated' : ch.id}>
-                <span className="kind">{ch.type === 'chapter' || ch.type === 'part' ? `${CHAPTER_TYPES[ch.type].label} ${numbers.get(ch.id)}` : CHAPTER_TYPES[ch.type].label}</span>
-                <span className="name">{ch.type === 'chapter' || ch.type === 'part' ? ch.title || 'Untitled' : ch.title !== CHAPTER_TYPES[ch.type].label ? ch.title : ''}</span>
-              </button>
-              {!isGenerated(ch) && (
-                <span className="row-actions">
-                  <button aria-label="Move up" onClick={() => move(ch.id, -1)}>↑</button>
-                  <button aria-label="Move down" onClick={() => move(ch.id, 1)}>↓</button>
-                  <button aria-label="Delete section" onClick={() => remove(ch)}>✕</button>
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-        <label className="add">
-          <span>Add section</span>
-          <select value="" onChange={(e) => e.target.value && addSection(e.target.value as ChapterType)}>
-            <option value="">Choose…</option>
-            {(['front', 'body', 'back'] as const).map((m) => (
-              <optgroup key={m} label={`${m.charAt(0).toUpperCase() + m.slice(1)} matter`}>
-                {Object.entries(CHAPTER_TYPES)
-                  .filter(([, s]) => s.matter === m && !s.generated)
-                  .map(([t, s]) => <option key={t} value={t}>{s.label}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-      </nav>
+      <Sidebar book={book} plan={plan} numbers={numbers} selectedId={selected?.id ?? null} view={view}
+        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onMove={moveTo} onStep={move} onRemove={remove} />
 
+      {!writing ? (
+        <main className="main plan-main">
+          <PlanView book={book} plan={plan} session={planSession} onPlan={updatePlan} onOpenSection={openSection}
+            onWriteCard={writeCard} tab={view} openEntry={openEntry} onTab={showView} />
+        </main>
+      ) : (<>
       <main className="main">
+        {tabIds.length > 1 && (
+          <div className="editor-tabs" role="tablist" aria-label="Open sections">
+            {tabIds.map((id) => {
+              const ch = book.chapters.find((c) => c.id === id)!;
+              return (
+                <div key={id} className={`editor-tab${id === selected?.id ? ' on' : ''}`}>
+                  <button role="tab" aria-selected={id === selected?.id} onClick={() => setSelectedId(id)}>{tabLabel(ch)}</button>
+                  <button className="close" aria-label={`Close ${tabLabel(ch)}`} onClick={() => closeTab(id)}>×</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="page">
         {!selected ? (
           <p className="hint">Add a section to start writing.</p>
         ) : selected.type === 'title' ? (
@@ -400,14 +424,15 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
           </div>
         ) : (
           <>
+            <p className="section-kind">{selected.type === 'chapter' ? `Chapter ${numbers.get(selected.id)}` : CHAPTER_TYPES[selected.type].label}</p>
             <input
               className="title-input"
               aria-label="Section title"
-              placeholder={selected.type === 'chapter' ? `Chapter ${numbers.get(selected.id)} title (optional)` : CHAPTER_TYPES[selected.type].label}
+              placeholder={selected.type === 'chapter' ? `Chapter ${numbers.get(selected.id)} title (optional)` : selected.type === 'scene' ? 'Scene name (not printed)' : CHAPTER_TYPES[selected.type].label}
               value={selected.title}
               onChange={(e) => updateChapter(selected.id, { title: e.target.value })}
             />
-            {CHAPTER_TYPES[selected.type].heading && (
+            {CHAPTER_TYPES[selected.type].heading && selected.type !== 'subchapter' && (
               <input
                 className="subtitle-input"
                 aria-label="Section subtitle"
@@ -425,22 +450,53 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
             <p className="footer-count">{wordCount(selected.html).toLocaleString()} words in this section</p>
           </>
         )}
+        </div>
       </main>
 
-      <aside className="panel">
-        <div className="segmented" role="tablist" aria-label="Side panel">
-          <button role="tab" aria-selected={panel === 'preview'} className={panel === 'preview' ? 'on' : ''} onClick={() => setPanel('preview')}>Preview</button>
-          <button role="tab" aria-selected={panel === 'theme'} className={panel === 'theme' ? 'on' : ''} onClick={() => setPanel('theme')}>Formatting</button>
-        </div>
-        {panel === 'preview'
-          ? selected && <Preview book={book} chapter={selected} session={session} />
-          : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
-      </aside>
+      {panelOpen && (
+        <aside className="panel">
+          <div className="segmented" role="tablist" aria-label="Side panel">
+            <button role="tab" aria-selected={panel === 'preview'} className={panel === 'preview' ? 'on' : ''} onClick={() => setPanel('preview')}>Preview</button>
+            <button role="tab" aria-selected={panel === 'theme'} className={panel === 'theme' ? 'on' : ''} onClick={() => setPanel('theme')}>Formatting</button>
+          </div>
+          {panel === 'preview'
+            ? selected && <Preview book={book} chapter={selected} session={session} />
+            : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
+        </aside>
+      )}
       </>)}
     </div>
   );
 }
 
+/** Light or dark, the accent colour and the writing font: how the app looks on this device. */
+export function AppearanceMenu() {
+  const a = useAppearance();
+  return (
+    <Menu label="Aa" title="Appearance" align="right" className="appearance" keepOpen>
+      <span className="menu-label">Theme</span>
+      <div className="menu-row">
+        {(['system', 'light', 'dark'] as const).map((m) => (
+          <button key={m} role="menuitemradio" aria-checked={a.mode === m} className={a.mode === m ? 'on' : ''} onClick={() => setAppearance({ mode: m })}>
+            {m === 'system' ? 'Auto' : m.charAt(0).toUpperCase() + m.slice(1)}
+          </button>
+        ))}
+      </div>
+      <span className="menu-label">Accent</span>
+      <div className="menu-row swatches">
+        {(Object.keys(ACCENTS) as Accent[]).map((k) => (
+          <button key={k} role="menuitemradio" aria-checked={a.accent === k} aria-label={ACCENTS[k]} title={ACCENTS[k]}
+            className={`swatch swatch-${k}${a.accent === k ? ' on' : ''}`} onClick={() => setAppearance({ accent: k })} />
+        ))}
+      </div>
+      <span className="menu-label">Writing font</span>
+      <div className="menu-row">
+        <button role="menuitemradio" aria-checked={a.editorFont === 'sans'} className={a.editorFont === 'sans' ? 'on' : ''} onClick={() => setAppearance({ editorFont: 'sans' })}>Sans</button>
+        <button role="menuitemradio" aria-checked={a.editorFont === 'serif'} className={a.editorFont === 'serif' ? 'on' : ''} onClick={() => setAppearance({ editorFont: 'serif' })}>Serif</button>
+      </div>
+    </Menu>
+  );
+}
 /** Front matter goes after existing front matter, body after the current body section, back matter at the end. */
 function insertByMatter(chapters: Chapter[], ch: Chapter, afterId?: string): Chapter[] {
   const matter = ch.matter;
