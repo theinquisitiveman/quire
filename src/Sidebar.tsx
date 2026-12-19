@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CHAPTER_TYPES, continuesChapter, isGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
-import { ENTITY_KINDS, type EntityKind, type Plan } from './plan';
+import { ENTITY_KINDS, type Board, type EntityKind, type Plan } from './plan';
 import type { PlanTab } from './PlanView';
 import { Menu } from './ui';
 
@@ -20,6 +20,7 @@ interface Props {
   onMove: (id: string, beforeId: string | null) => void;
   onStep: (id: string, delta: number) => void;
   onRemove: (ch: Chapter) => void;
+  onNewBoard: (kind: Board['kind']) => void;
 }
 
 const PLAN_VIEWS: [PlanTab, string, string][] = [
@@ -33,7 +34,14 @@ const ELEMENT_ICONS: Record<EntityKind, string> = { character: '☺', place: '�
  * The book's navigator, as in LivingWriter: the manuscript as a tree (parts, chapters,
  * subchapters and scenes, reordered by dragging), then the planning boards, then the story elements.
  */
-export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onView, onAdd, onMove, onStep, onRemove }: Props) {
+const BOARD_KINDS: [Board['kind'], string, string][] = [
+  ['plot', 'Plot board', '⟿'],
+  ['research', 'Research board', '❏'],
+  ['elements', 'Elements board', '✦'],
+  ['free', 'Blank board', '▢'],
+];
+
+export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onView, onAdd, onMove, onStep, onRemove, onNewBoard }: Props) {
   const [dragging, setDragging] = useState<Chapter | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
@@ -127,6 +135,24 @@ export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onVi
             <li key={v}><button className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => onView(v)}><span className="icon" aria-hidden>{icon}</span>{text}</button></li>
           ))}
         </ul>
+      ))}
+
+      {group('boards', 'Boards', (
+        <ul className="nav-list">
+          {plan.boards.map((b) => {
+            const v = `board:${b.path}` as const;
+            return (
+              <li key={b.path}><button className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => onView(v)}>
+                <span className="icon" aria-hidden>{BOARD_KINDS.find(([k]) => k === b.kind)![2]}</span>{b.name}<span className="count">{b.cards.length || ''}</span>
+              </button></li>
+            );
+          })}
+          {!plan.boards.length && <li className="hint nav-empty">Boards for plotting, research and story elements.</li>}
+        </ul>
+      ), (
+        <Menu label="+" title="New board" className="nav-add">
+          {BOARD_KINDS.map(([k, text]) => <button key={k} role="menuitem" onClick={() => onNewBoard(k)}>{text}</button>)}
+        </Menu>
       ))}
 
       {group('elements', 'Story elements', (

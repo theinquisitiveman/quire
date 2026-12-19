@@ -4,8 +4,8 @@ import type { Folder } from './folders';
 import { parseFrontmatter, setField, stringifyFrontmatter } from './markdown';
 import { safeName, uniqueName } from './model';
 import {
-  ENTITY_KINDS, PLANNING_DIR, PLOTLINE_COLORS, SCENES_DIR, seriesDir, TIMELINE_FILE,
-  type Beat, type Card, type Entity, type EntityKind, type Plan, type Plotline, type Relationship, type Scope,
+  BOARDS_DIR, CARD_COLORS, ENTITY_KINDS, PLANNING_DIR, PLOTLINE_COLORS, SCENES_DIR, seriesDir, TIMELINE_FILE,
+  type Beat, type Board, type BoardCard, type Card, type Entity, type EntityKind, type Plan, type Plotline, type Relationship, type Scope,
 } from './plan';
 
 /*
@@ -73,7 +73,7 @@ export class PlanSession {
     this.disk.clear();
     this.sources.clear();
     this.paths.clear();
-    const plan: Plan = { plotlines: [], beats: [], cards: [], entities: [] };
+    const plan: Plan = { plotlines: [], beats: [], cards: [], entities: [], boards: [] };
 
     const roots: [Scope, string][] = [['book', this.root('book')]];
     if (this.series) roots.push(['series', this.root('series')]);
@@ -85,7 +85,8 @@ export class PlanSession {
         const kind = kindOfPath(rel);
         const isCard = scope === 'book' && path.startsWith(`${this.dir}/${SCENES_DIR}/`);
         const isTimeline = scope === 'book' && path === `${this.dir}/${TIMELINE_FILE}`;
-        if (!kind && !isCard && !isTimeline) continue;
+        const isBoard = scope === 'book' && path.startsWith(`${this.dir}/${BOARDS_DIR}/`) && !path.slice(this.dir.length + BOARDS_DIR.length + 2).includes('/');
+        if (!kind && !isCard && !isTimeline && !isBoard) continue;
         const text = (await this.folder.read(path)) ?? '';
         this.disk.set(path, text);
         const { data, doc, body } = parseFrontmatter(text);
@@ -93,6 +94,8 @@ export class PlanSession {
         if (isTimeline) {
           plan.plotlines = readPlotlines(data.plotlines);
           plan.beats = readBeats(data.beats);
+        } else if (isBoard) {
+          plan.boards.push(readBoard(path, data, body));
         } else if (isCard) {
           plan.cards.push(readCard(path, data, body, this.dir));
         } else if (kind) {
@@ -101,6 +104,7 @@ export class PlanSession {
       }
     }
     plan.entities.sort((a, b) => a.name.localeCompare(b.name));
+    plan.boards.sort((a, b) => a.name.localeCompare(b.name));
     this.composed = this.composeAll(plan);
     return plan;
   }
@@ -111,6 +115,7 @@ export class PlanSession {
     if (plan.plotlines.length || plan.beats.length || this.sources.has(timeline)) out.set(timeline, composeTimeline(plan, this.sources.get(timeline)));
     for (const c of plan.cards) out.set(c.path, composeCard(c, this.sources.get(c.path), this.dir));
     for (const e of plan.entities) out.set(e.path, composeEntity(e, this.sources.get(e.path), this.root(e.scope)));
+    for (const b of plan.boards) out.set(b.path, composeBoard(b, this.sources.get(b.path)));
     return out;
   }
 
@@ -259,6 +264,33 @@ function readRelationships(v: unknown): Relationship[] {
   });
 }
 
+const BOARD_KINDS = ['plot', 'research', 'elements', 'free'] as const;
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+/** "[[Book/Planning/Characters/Ada]]" → "Book/Planning/Characters/Ada.md"; a section is relative to the library too. */
+const refPath = (v: unknown) => {
+  const t = isStr(v) ? unlink(v) : '';
+  return t && !/\.[a-z0-9]+$/i.test(t) ? `${t}.md` : t;
+};
+
+function readBoard(path: string, data: Record<string, unknown>, body: string): Board {
+  const ids = new Set<string>();
+  const cards: BoardCard[] = (Array.isArray(data.cards) ? data.cards : []).map(record).flatMap((r, i) => {
+    let id = isStr(r.id) && r.id.trim() ? r.id.trim() : `c${i + 1}`;
+    while (ids.has(id)) id += '-';
+    ids.add(id);
+    const kind = r.kind === 'link' || r.kind === 'image' || r.kind === 'ref' ? r.kind : 'text';
+    return [{
+      id, kind, x: num(r.x, 40 + (i % 5) * 240), y: num(r.y, 40 + Math.floor(i / 5) * 160), w: num(r.w, 200),
+      color: isStr(r.color) && /^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : CARD_COLORS[0],
+      text: scalar(r.text), url: scalar(r.url), image: isStr(r.image) ? unlink(r.image) : '', ref: refPath(r.ref),
+    }];
+  });
+  const links = (Array.isArray(data.links) ? data.links : []).map(record).flatMap((r) =>
+    isStr(r.from) && isStr(r.to) && ids.has(r.from) && ids.has(r.to) ? [{ from: r.from, to: r.to, label: scalar(r.label) }] : []);
+  const kind = BOARD_KINDS.find((k) => k === data.kind) ?? 'free';
+  return { path, name: nameOf(path), kind, cards, links, body: body.replace(/^\n+/, '').replace(/\s+$/, '') };
+}
+
 /* ---------- Writing ---------- */
 
 /** A year stays a number in YAML, as someone typing it in Obsidian would write it. */
@@ -330,4 +362,22 @@ function composeEntity(e: Entity, source: Source | undefined, root: string): str
   orderFields(doc, e.fields);
   if (e.kind === 'character') writeRelationships(doc, e.relationships);
   return stringifyFrontmatter(doc, source && source.body.replace(/^\n+/, '').replace(/\s+$/, '') === e.body ? source.body : text(e.body));
+}
+
+function composeBoard(b: Board, source: Source | undefined): string {
+  const doc = source ? source.doc.clone() : new YAML.Document({ type: 'board' });
+  setField(doc, 'kind', b.kind);
+  setField(doc, 'cards', b.cards.length ? b.cards.map((c) => ({
+    id: c.id,
+    ...(c.kind !== 'text' ? { kind: c.kind } : {}),
+    x: Math.round(c.x), y: Math.round(c.y), w: Math.round(c.w),
+    ...(c.color !== CARD_COLORS[0] ? { color: c.color } : {}),
+    ...(c.text ? { text: c.text } : {}),
+    ...(c.url ? { url: c.url } : {}),
+    ...(c.image ? { image: c.image } : {}),
+    ...(c.ref ? { ref: link(c.ref.replace(/\.md$/i, '')) } : {}),
+  })) : undefined);
+  setField(doc, 'links', b.links.length ? b.links.map((l) => ({ from: l.from, to: l.to, ...(l.label ? { label: l.label } : {}) })) : undefined);
+  const body = source && source.body.replace(/^\n+/, '').replace(/\s+$/, '') === b.body ? source.body : b.body.trim() ? `${b.body.trim()}\n` : 'A board of cards and arrows. Open it in Quire to see it laid out.\n';
+  return stringifyFrontmatter(doc, body);
 }

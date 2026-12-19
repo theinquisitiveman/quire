@@ -6,11 +6,12 @@ import {
   PLOTLINE_COLORS, renameItem, renameLane, SCENES_DIR, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
 } from './plan';
 import type { PlanSession } from './planfs';
+import { BoardView } from './BoardView';
 import { RelationMap } from './RelationMap';
 import { STRUCTURES, type Structure } from './structures';
 import { CommitInput, Modal } from './ui';
 
-export type PlanTab = 'timeline' | 'outline' | 'relationships' | EntityKind;
+export type PlanTab = 'timeline' | 'outline' | 'relationships' | EntityKind | `board:${string}`;
 const ZOOMS = { S: 150, M: 210, L: 280 } as const;
 
 export interface PlanViewProps {
@@ -153,10 +154,19 @@ export function PlanView(props: PlanViewProps) {
         )
       ) : tab === 'outline' ? (
         <Outline book={book} plan={plan} hidden={hidden} filter={filter} onEdit={setEditing} onOpenSection={props.onOpenSection} onWriteCard={props.onWriteCard} />
+      ) : tab.startsWith('board:') ? (
+        (() => {
+          const board = plan.boards.find((b) => b.path === tab.slice(6));
+          return board ? (
+            <BoardView key={board.path} board={board} book={book} plan={plan} session={props.session} onPlan={onPlan}
+              onOpenSection={props.onOpenSection} onOpenEntity={(e) => props.onTab(e.kind, e.path)} onOpenScene={setEditing}
+              onMoved={(path) => props.onTab(path ? `board:${path}` : 'timeline')} />
+          ) : <p className="hint plan-empty">This board no longer exists.</p>;
+        })()
       ) : tab === 'relationships' ? (
         <RelationMap plan={plan} onOpen={(path) => props.onTab('character', path)} />
       ) : (
-        <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab} book={book} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} onOpenSection={props.onOpenSection} />
+        <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab as EntityKind} book={book} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} onOpenSection={props.onOpenSection} />
       )}
 
       {editingCard && (

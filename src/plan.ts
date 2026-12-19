@@ -88,14 +88,53 @@ export interface Card {
   body: string;
 }
 
+/** A card on a board: a note, a link, an image, or a pointer to a section, story element or scene. */
+export interface BoardCard {
+  /** Unique within its board. */
+  id: string;
+  kind: 'text' | 'link' | 'image' | 'ref';
+  x: number;
+  y: number;
+  /** Width in pixels. */
+  w: number;
+  color: string;
+  /** The note's text, or a link's or image's caption. */
+  text: string;
+  /** A link's address. */
+  url: string;
+  /** An image's path, relative to the library. */
+  image: string;
+  /** What a ref card points to: a section, element or scene note, relative to the library. */
+  ref: string;
+}
+
+export interface BoardLink {
+  from: string;
+  to: string;
+  label: string;
+}
+
+/** A free-form board: cards anywhere, joined by arrows. Kept as a note in Planning/Boards. */
+export interface Board {
+  path: string;
+  name: string;
+  /** What it was made for; it only changes how it starts and its icon. */
+  kind: 'plot' | 'research' | 'elements' | 'free';
+  cards: BoardCard[];
+  links: BoardLink[];
+  /** The note's own text, kept as written. */
+  body: string;
+}
+
 export interface Plan {
   plotlines: Plotline[];
   beats: Beat[];
   cards: Card[];
   entities: Entity[];
+  boards: Board[];
 }
 
-export const emptyPlan = (): Plan => ({ plotlines: [], beats: [], cards: [], entities: [] });
+export const emptyPlan = (): Plan => ({ plotlines: [], beats: [], cards: [], entities: [], boards: [] });
 
 /** Plotline colours, readable as card edges on light and dark backgrounds. */
 export const PLOTLINE_COLORS = ['#c0573a', '#3f7fbf', '#3f8f5f', '#b08a1e', '#8a55b5', '#c04f86', '#2f9a9a', '#7a7468'];
@@ -103,6 +142,8 @@ export const PLOTLINE_COLORS = ['#c0573a', '#3f7fbf', '#3f8f5f', '#b08a1e', '#8a
 export const PLANNING_DIR = 'Planning';
 export const TIMELINE_FILE = `${PLANNING_DIR}/Timeline.md`;
 export const SCENES_DIR = `${PLANNING_DIR}/Scenes`;
+export const BOARDS_DIR = `${PLANNING_DIR}/Boards`;
+export const CARD_COLORS = ['#ffffff', '#e8f3ff', '#e3f8ee', '#fff6d6', '#ffe8ee', '#f1eaff'];
 export const seriesDir = (series: string) => `${safeName(series)} Series Bible`;
 
 /** Names compare the way macOS and Obsidian compare file names. */
@@ -117,16 +158,22 @@ export function notePath(dir: string, name: string, taken: Iterable<string>, sel
   return `${dir}/${uniqueName(safeName(name), others.filter((p) => dirOf(p) === dir).map((p) => p.slice(dir.length + 1)), '.md')}`;
 }
 
-export const allPaths = (plan: Plan) => [...plan.cards.map((c) => c.path), ...plan.entities.map((e) => e.path)];
+export const allPaths = (plan: Plan) => [...plan.cards.map((c) => c.path), ...plan.entities.map((e) => e.path), ...plan.boards.map((b) => b.path)];
 
 /** Give a card or entry a new name: a new note path, and, for bible entries, updated card references. */
 export function renameItem(plan: Plan, path: string, wanted: string): Plan {
   const name = safeName(wanted);
+  const board = plan.boards.find((b) => b.path === path);
+  if (board) {
+    if (name === board.name) return plan;
+    const next = notePath(dirOf(path), name, allPaths(plan), path);
+    return { ...plan, boards: plan.boards.map((b) => (b === board ? { ...b, path: next, name: nameOf(next) } : b)) };
+  }
   const card = plan.cards.find((c) => c.path === path);
   if (card) {
     if (name === card.name) return plan;
     const next = notePath(dirOf(path), name, allPaths(plan), path);
-    return { ...plan, cards: plan.cards.map((c) => (c === card ? { ...c, path: next, name: nameOf(next) } : c)) };
+    return { ...retargetBoards(plan, path, next), cards: plan.cards.map((c) => (c === card ? { ...c, path: next, name: nameOf(next) } : c)) };
   }
   const entity = plan.entities.find((e) => e.path === path);
   if (!entity || name === entity.name) return plan;
@@ -139,12 +186,18 @@ export function renameItem(plan: Plan, path: string, wanted: string): Plan {
       ? { ...e, relationships: e.relationships.map((r) => (sameName(r.to, entity.name) ? { ...r, to: newName } : r)) }
       : e;
   return {
-    ...plan,
+    ...retargetBoards(plan, path, next),
     entities: plan.entities.map((e) => retarget(renamed(e))),
     cards: key
       ? plan.cards.map((c) => (c[key].some((n) => sameName(n, entity.name)) ? { ...c, [key]: c[key].map((n) => (sameName(n, entity.name) ? newName : n)) } : c))
       : plan.cards,
   };
+}
+
+/** Board cards that point at a renamed note follow it. */
+function retargetBoards(plan: Plan, from: string, to: string): Plan {
+  if (!plan.boards.some((b) => b.cards.some((c) => c.ref === from))) return plan;
+  return { ...plan, boards: plan.boards.map((b) => (b.cards.some((c) => c.ref === from) ? { ...b, cards: b.cards.map((c) => (c.ref === from ? { ...c, ref: to } : c)) } : b)) };
 }
 
 /** The card list that names entries of a kind. */

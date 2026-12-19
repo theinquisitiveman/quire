@@ -7,7 +7,7 @@ import { History } from './history';
 import type { Folder } from './folders';
 import { markdownToHtml } from './markdown';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, placeGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
-import type { Card, Plan } from './plan';
+import { allPaths, BOARDS_DIR, CARD_COLORS, ENTITY_KINDS, notePath, type Board, type BoardCard, type Card, type EntityKind, type Plan } from './plan';
 import { PlanSession } from './planfs';
 import { PlanView, type PlanTab } from './PlanView';
 import { Sidebar, type View } from './Sidebar';
@@ -310,6 +310,13 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     setView('write');
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
   }
+  /** A new board, started the way its kind suggests: a plot board from the beats, an elements board from the story elements. */
+  const newBoard = (kind: Board['kind']) => {
+    const names = { plot: 'Plot board', research: 'Research', elements: 'Story elements', free: 'Board' };
+    const path = notePath(`${book.dir}/${BOARDS_DIR}`, names[kind], allPaths(plan));
+    updatePlan((p) => ({ ...p, boards: [...p.boards, { path, name: path.slice(path.lastIndexOf('/') + 1, -3), kind, cards: startingCards(kind, p), links: startingLinks(kind, p), body: '' }] }));
+    showView(`board:${path}`);
+  };
   const showView = (v: PlanTab, entry?: string) => {
     setView(v);
     setOpenEntry(entry);
@@ -395,7 +402,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       )}
 
       <Sidebar book={book} plan={plan} numbers={numbers} selectedId={selected?.id ?? null} view={view}
-        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onMove={moveTo} onStep={move} onRemove={remove} />
+        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onMove={moveTo} onStep={move} onRemove={remove} onNewBoard={newBoard} />
 
       {!writing ? (
         <main className="main plan-main">
@@ -508,6 +515,23 @@ export function AppearanceMenu() {
     </Menu>
   );
 }
+/** Cards a new board starts with: the beats in a row for a plot board, the story elements in columns by kind for an elements board. */
+function startingCards(kind: Board['kind'], plan: Plan): BoardCard[] {
+  const card = (i: number, x: number, y: number, patch: Partial<BoardCard>): BoardCard =>
+    ({ id: `c${i + 1}`, kind: 'text', x, y, w: 200, color: CARD_COLORS[0], text: '', url: '', image: '', ref: '', ...patch });
+  if (kind === 'plot') return plan.beats.map((b, i) => card(i, 60 + (i % 6) * 250, 80 + Math.floor(i / 6) * 200, { text: `${b.name}${b.note ? `\n${b.note}` : ''}`, color: CARD_COLORS[i % 2 ? 1 : 3] }));
+  if (kind === 'elements') {
+    const kinds = Object.keys(ENTITY_KINDS) as EntityKind[];
+    return plan.entities.map((e, i) => {
+      const col = kinds.indexOf(e.kind);
+      const row = plan.entities.slice(0, i).filter((x) => x.kind === e.kind).length;
+      return card(i, 60 + col * 250, 80 + row * 130, { kind: 'ref', ref: e.path, color: CARD_COLORS[[1, 2, 3, 5, 0][col] ?? 0] });
+    });
+  }
+  return [];
+}
+const startingLinks = (kind: Board['kind'], plan: Plan) => (kind === 'plot' ? plan.beats.slice(1).map((_b, i) => ({ from: `c${i + 1}`, to: `c${i + 2}`, label: '' })) : []);
+
 /** One matcher per set of story elements, so the editor recolours only when they change. */
 const matchers = new WeakMap<Plan['entities'], Matcher>();
 function matcherFor(plan: Plan): Matcher {
