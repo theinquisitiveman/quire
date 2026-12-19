@@ -21,6 +21,19 @@ export interface Field {
   value: string;
 }
 
+/**
+ * A tie from one character to another, kept in the first one's note: `to` is `type` of the
+ * owner ("Bob is Ada's Parent"). The other character sees the inverse (RELATION_TYPES).
+ */
+export interface Relationship {
+  to: string;
+  type: string;
+  /** When it began and ended, as written: usually a year. */
+  from: string;
+  until: string;
+  note: string;
+}
+
 /** A character, place or note in the story bible. */
 export interface Entity {
   kind: EntityKind;
@@ -35,6 +48,8 @@ export interface Entity {
   tags: string[];
   /** Custom fields: the note's other frontmatter keys with plain values, in order. */
   fields: Field[];
+  /** Ties to other characters (characters only). */
+  relationships: Relationship[];
   /** Markdown text after the frontmatter. */
   body: string;
 }
@@ -113,13 +128,60 @@ export function renameItem(plan: Plan, path: string, wanted: string): Plan {
   if (!entity || name === entity.name) return plan;
   const next = notePath(dirOf(path), name, allPaths(plan), path);
   const newName = nameOf(next);
-  const key = entity.kind === 'character' ? 'characters' : entity.kind === 'place' ? 'places' : null;
+  const key = cardKey(entity.kind);
+  const renamed = (e: Entity) => (e === entity ? { ...e, path: next, name: newName } : e);
+  const retarget = (e: Entity) =>
+    entity.kind === 'character' && e.relationships.some((r) => sameName(r.to, entity.name))
+      ? { ...e, relationships: e.relationships.map((r) => (sameName(r.to, entity.name) ? { ...r, to: newName } : r)) }
+      : e;
   return {
     ...plan,
-    entities: plan.entities.map((e) => (e === entity ? { ...e, path: next, name: newName } : e)),
+    entities: plan.entities.map((e) => retarget(renamed(e))),
     cards: key
       ? plan.cards.map((c) => (c[key].some((n) => sameName(n, entity.name)) ? { ...c, [key]: c[key].map((n) => (sameName(n, entity.name) ? newName : n)) } : c))
       : plan.cards,
+  };
+}
+
+/** The card list that names entries of a kind. */
+export const cardKey = (kind: EntityKind) => (kind === 'character' ? 'characters' : kind === 'place' ? 'places' : null);
+
+/** Delete a bible entry, and every card mention and relationship that names it. */
+export function removeEntity(plan: Plan, path: string): Plan {
+  const entity = plan.entities.find((e) => e.path === path);
+  if (!entity) return plan;
+  const key = cardKey(entity.kind);
+  const named = (n: string) => sameName(n, entity.name);
+  return {
+    ...plan,
+    entities: plan.entities
+      .filter((e) => e !== entity)
+      .map((e) => (entity.kind === 'character' && e.relationships.some((r) => named(r.to)) ? { ...e, relationships: e.relationships.filter((r) => !named(r.to)) } : e)),
+    cards: key ? plan.cards.map((c) => (c[key].some(named) ? { ...c, [key]: c[key].filter((n) => !named(n)) } : c)) : plan.cards,
+  };
+}
+
+/**
+ * Move one of an entry's fields from index `from` to `to`, and give every entry of the same
+ * kind that order: fields they share are rearranged among their own places, others stay put.
+ */
+export function moveField(plan: Plan, path: string, from: number, to: number): Plan {
+  const entity = plan.entities.find((e) => e.path === path);
+  if (!entity || from === to || !entity.fields[from] || to < 0 || to >= entity.fields.length) return plan;
+  const keys = entity.fields.map((f) => f.key);
+  keys.splice(to, 0, ...keys.splice(from, 1));
+  const rank = (k: string) => keys.findIndex((x) => sameName(x, k));
+  return {
+    ...plan,
+    entities: plan.entities.map((e) => {
+      if (e.kind !== entity.kind) return e;
+      const slots = e.fields.flatMap((f, i) => (rank(f.key) >= 0 ? [i] : []));
+      const sorted = slots.map((i) => e.fields[i]).sort((a, b) => rank(a.key) - rank(b.key));
+      if (sorted.every((f, j) => f === e.fields[slots[j]])) return e;
+      const fields = [...e.fields];
+      slots.forEach((slot, j) => (fields[slot] = sorted[j]));
+      return { ...e, fields };
+    }),
   };
 }
 

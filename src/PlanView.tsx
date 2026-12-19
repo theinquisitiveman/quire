@@ -6,11 +6,12 @@ import {
   PLOTLINE_COLORS, renameItem, renameLane, SCENES_DIR, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
 } from './plan';
 import type { PlanSession } from './planfs';
+import { RelationMap } from './RelationMap';
 import { STRUCTURES, type Structure } from './structures';
 import { CommitInput, Modal } from './ui';
 
-type Tab = 'timeline' | 'outline' | EntityKind;
-const TABS: [Tab, string][] = [['timeline', 'Timeline'], ['outline', 'Outline'], ['character', 'Characters'], ['place', 'Places'], ['note', 'Notes']];
+type Tab = 'timeline' | 'outline' | 'relationships' | EntityKind;
+const TABS: [Tab, string][] = [['timeline', 'Timeline'], ['outline', 'Outline'], ['character', 'Characters'], ['relationships', 'Relationships'], ['place', 'Places'], ['note', 'Notes']];
 const ZOOMS = { S: 150, M: 210, L: 280 } as const;
 
 export interface PlanViewProps {
@@ -29,6 +30,8 @@ export interface PlanViewProps {
 export function PlanView(props: PlanViewProps) {
   const { book, plan, onPlan } = props;
   const [tab, setTab] = useState<Tab>('timeline');
+  /** A bible entry to show when its tab opens (from the relationship map). */
+  const [openEntry, setOpenEntry] = useState<string | undefined>();
   const [filter, setFilter] = useState<CardFilter>(emptyFilter);
   const [hidden, setHidden] = useState<string[]>([]);
   const [vertical, setVertical] = useState(false);
@@ -106,7 +109,7 @@ export function PlanView(props: PlanViewProps) {
       <div className="plan-bar">
         <div className="segmented" role="tablist" aria-label="Plan">
           {TABS.map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{label}</button>
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setOpenEntry(undefined); }}>{label}</button>
           ))}
         </div>
         {(tab === 'timeline' || tab === 'outline') && timelineTools}
@@ -155,8 +158,10 @@ export function PlanView(props: PlanViewProps) {
         )
       ) : tab === 'outline' ? (
         <Outline book={book} plan={plan} hidden={hidden} filter={filter} onEdit={setEditing} onOpenSection={props.onOpenSection} onWriteCard={props.onWriteCard} />
+      ) : tab === 'relationships' ? (
+        <RelationMap plan={plan} onOpen={(path) => { setOpenEntry(path); setTab('character'); }} />
       ) : (
-        <Bible key={tab} kind={tab} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} />
+        <Bible key={`${tab}:${openEntry ?? ''}`} kind={tab} plan={plan} session={props.session} onPlan={onPlan} onEditCard={setEditing} open={openEntry} />
       )}
 
       {editingCard && (

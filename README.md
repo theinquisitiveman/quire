@@ -68,6 +68,8 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 - **Structures:** start from the book's own chapters (one beat and linked card per chapter; parts become acts) or from a template: three-act, hero's journey, fifteen-beat sheet, story circle, seven-point, Freytag, mystery, kishōtenketsu, and for nonfiction big-idea, how-to framework, memoir, and narrative history.
 - **Outline:** the cards in reading order under their acts and beats, with the chapter each is written in and its word count. *Start a chapter* creates a chapter from a card (its description becomes the first draft) and links them.
 - **Characters, places, notes:** searchable, grouped by category, with an image, tags, custom fields (from templates such as goal-motivation-conflict or a real person's details, or your own) and the scenes they appear in. A book with a *Series* (in Book details) also shows its series bible; the library groups books by series.
+- **Relationships:** on a character, add ties to other characters ("Bob is Ada's Parent"), with optional from/until dates and a note. Each tie is kept once, in one character's note (`relationships:` with `to: "[[Bob]]"`, `type`, `from`, `until`, `note`), and shown from the other side by its inverse (Ada is Bob's Child). The *Relationships* tab draws them as a map: family ties as a family tree, older generations above, other ties as dashed lines; cards are coloured by category (for example a family name) and can be dragged; *Show year* fades characters not alive then (from *Born*/*Died* fields) and ties not yet begun or already ended. Obsidian's graph does not draw links nested in a list of maps, so these ties show in Quire, not in Obsidian's graph.
+- **Field order:** drag a field (or use its arrows) to reorder it; every entry of that kind takes the same order for the fields it has.
 - **Export plan (DOCX):** the outline and the story bible as a Word document.
 - **Undo / Redo:** buttons next to *Plan*, or ⌘Z / ⇧⌘Z outside text fields. Every plan change can be stepped back, including adding a structure or building from the chapters; a burst of typing is one step. The history starts afresh when the plan is reloaded from disk. Undoing *Start a chapter* unlinks the card but keeps the chapter.
 
@@ -89,6 +91,7 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 | `src/planfs.ts` | Planning notes on disk (book folder and series bible) |
 | `src/structures.ts` | Story and argument structures, bible entry templates |
 | `src/PlanView.tsx`, `src/Bible.tsx` | Timeline, outline, scene and beat dialogs; characters, places and notes |
+| `src/relations.ts`, `src/RelationMap.tsx` | Character relationships and the relationship map |
 | `src/history.ts` | Undo and redo for the plan |
 | `src/docx.ts` | Word export of the manuscript and the plan |
 | `src-tauri/` | The Mac app shell and its print window |

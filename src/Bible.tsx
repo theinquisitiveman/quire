@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
-import { allPaths, ENTITY_KINDS, notePath, parseList, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
+import { allPaths, cardKey, ENTITY_KINDS, moveField, notePath, parseList, removeEntity, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
 import type { PlanSession } from './planfs';
+import { RELATION_TYPES, relationsOf, removeRelation, updateRelation, type RelationView } from './relations';
 import { ENTRY_TEMPLATES } from './structures';
 import { CommitInput } from './ui';
 
 /** Characters, places or notes: a searchable list grouped by category, and the selected entry. */
-export function Bible({ kind, plan, session, onPlan, onEditCard }: {
+export function Bible({ kind, plan, session, onPlan, onEditCard, open }: {
   kind: EntityKind;
   plan: Plan;
   session: PlanSession;
   onPlan: (fn: (p: Plan) => Plan) => void;
   onEditCard: (path: string) => void;
+  /** The entry to show first. */
+  open?: string;
 }) {
   const info = ENTITY_KINDS[kind];
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(open ?? null);
   const entries = plan.entities.filter((e) => e.kind === kind);
   const shown = entries.filter((e) => {
     const q = query.trim().toLowerCase();
@@ -29,7 +32,7 @@ export function Bible({ kind, plan, session, onPlan, onEditCard }: {
     const path = notePath(`${session.root(scope)}/${info.folder}`, `New ${info.label.toLowerCase()}`, allPaths(plan));
     const entity: Entity = {
       kind, scope, path, name: path.slice(path.lastIndexOf('/') + 1, -3), category: '', image: '', tags: [],
-      fields: template.fields.map((key) => ({ key, value: '' })), body: '',
+      fields: template.fields.map((key) => ({ key, value: '' })), relationships: [], body: '',
     };
     onPlan((p) => ({ ...p, entities: [...p.entities, entity] }));
     setSelected(path);
@@ -62,7 +65,7 @@ export function Bible({ kind, plan, session, onPlan, onEditCard }: {
       </aside>
       {current ? (
         <EntryEditor key={current.path} entry={current} plan={plan} session={session} onPlan={onPlan} onEditCard={onEditCard}
-          onRenamed={setSelected} onDeleted={() => setSelected(null)} />
+          onSelect={setSelected} onDeleted={() => setSelected(null)} />
       ) : (
         <p className="hint bible-empty">Choose {info.label === 'Place' ? 'a place' : `a ${info.label.toLowerCase()}`} or make a new one. Each is a note in your book’s Planning folder{series ? ', or in the series bible shared by the series' : ''}.</p>
       )}
@@ -70,17 +73,19 @@ export function Bible({ kind, plan, session, onPlan, onEditCard }: {
   );
 }
 
-function EntryEditor({ entry, plan, session, onPlan, onEditCard, onRenamed, onDeleted }: {
+function EntryEditor({ entry, plan, session, onPlan, onEditCard, onSelect, onDeleted }: {
   entry: Entity;
   plan: Plan;
   session: PlanSession;
   onPlan: (fn: (p: Plan) => Plan) => void;
   onEditCard: (path: string) => void;
-  onRenamed: (path: string) => void;
+  /** Show another entry (after a rename, or one this entry is related to). */
+  onSelect: (path: string) => void;
   onDeleted: () => void;
 }) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [newField, setNewField] = useState('');
+  const [dragging, setDragging] = useState<number | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
@@ -96,22 +101,20 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onRenamed, onDe
     const add = keys.map((k) => k.trim()).filter((k) => k && !have.has(k.toLowerCase()) && !/^(type|category|image|tags|aliases|cssclasses)$/i.test(k));
     if (add.length) set({ fields: [...entry.fields, ...add.map((key) => ({ key, value: '' }))] });
   };
-  const listKey = entry.kind === 'character' ? 'characters' : entry.kind === 'place' ? 'places' : null;
+  const listKey = cardKey(entry.kind);
+  const move = (from: number, to: number) => onPlan((p) => moveField(p, entry.path, from, to));
+  const kindPlural = ENTITY_KINDS[entry.kind].plural.toLowerCase();
   const scenes = listKey ? plan.cards.filter((c) => c[listKey].some((n) => sameName(n, entry.name))) : [];
   const categories = [...new Set(plan.entities.filter((e) => e.kind === entry.kind && e.category).map((e) => e.category))];
 
   const rename = (name: string) => {
     const next = renameItem(plan, entry.path, name);
     onPlan(() => next);
-    onRenamed(next.entities[plan.entities.indexOf(entry)].path);
+    onSelect(next.entities[plan.entities.indexOf(entry)].path);
   };
   const remove = () => {
-    if (!confirm(`Delete “${entry.name}”? Its note is deleted, and scenes no longer list it.`)) return;
-    onPlan((p) => ({
-      ...p,
-      entities: p.entities.filter((e) => e.path !== entry.path),
-      cards: listKey ? p.cards.map((c) => ({ ...c, [listKey]: c[listKey].filter((n) => !sameName(n, entry.name)) })) : p.cards,
-    }));
+    if (!confirm(`Delete “${entry.name}”? Its note is deleted, and scenes${entry.kind === 'character' ? ' and relationships' : ''} no longer list it.`)) return;
+    onPlan((p) => removeEntity(p, entry.path));
     onDeleted();
   };
   const chooseImage = async (file: File) => {
@@ -150,9 +153,17 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onRenamed, onDe
 
       <fieldset className="fields">
         <legend>Details</legend>
+        {entry.fields.length > 1 && <p className="hint">Drag ⠿ or use the arrows to reorder. The new order applies to all {kindPlural}.</p>}
         {entry.fields.map((f, i) => (
-          <div key={f.key} className="field-row">
+          <div key={f.key} className={`field-row${dragging === i ? ' dragging' : ''}`}
+            onDragOver={(e) => { if (dragging !== null) e.preventDefault(); }}
+            onDrop={(e) => { e.preventDefault(); if (dragging !== null) move(dragging, i); setDragging(null); }}>
+            <span className="grip" draggable title="Drag to reorder" aria-hidden
+              onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.key); setDragging(i); }}
+              onDragEnd={() => setDragging(null)}>⠿</span>
             <label>{f.key}<textarea rows={1} value={f.value} onChange={(e) => setField(i, e.target.value)} /></label>
+            <button className="link" aria-label={`Move ${f.key} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
+            <button className="link" aria-label={`Move ${f.key} down`} disabled={i === entry.fields.length - 1} onClick={() => move(i, i + 1)}>↓</button>
             <button className="link" aria-label={`Remove ${f.key}`} onClick={() => set({ fields: entry.fields.filter((_x, j) => j !== i) })}>✕</button>
           </div>
         ))}
@@ -168,6 +179,8 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onRenamed, onDe
         </div>
       </fieldset>
 
+      {entry.kind === 'character' && <Relationships entry={entry} plan={plan} onPlan={onPlan} onSelect={onSelect} />}
+
       <label>Description<textarea rows={8} value={entry.body} onChange={(e) => set({ body: e.target.value })} /></label>
 
       {listKey && (
@@ -182,5 +195,59 @@ function EntryEditor({ entry, plan, session, onPlan, onEditCard, onRenamed, onDe
         <button className="link danger" onClick={remove}>Delete {ENTITY_KINDS[entry.kind].label.toLowerCase()}</button>
       </div>
     </div>
+  );
+}
+
+/** A character's ties to others, its own and those kept in the other character's note. */
+function Relationships({ entry, plan, onPlan, onSelect }: {
+  entry: Entity;
+  plan: Plan;
+  onPlan: (fn: (p: Plan) => Plan) => void;
+  onSelect: (path: string) => void;
+}) {
+  const [who, setWho] = useState('');
+  const [type, setType] = useState('');
+  const views = relationsOf(plan, entry);
+  const others = plan.entities.filter((e) => e.kind === 'character' && e !== entry);
+  const find = (name: string) => others.find((e) => sameName(e.name, name));
+  const edit = (v: RelationView, patch: Parameters<typeof updateRelation>[2]) => onPlan((p) => updateRelation(p, v, patch));
+  const add = () => {
+    if (!who) return;
+    onPlan((p) => ({
+      ...p,
+      entities: p.entities.map((e) => (e.path === entry.path ? { ...e, relationships: [...e.relationships, { to: who, type: type.trim(), from: '', until: '', note: '' }] } : e)),
+    }));
+    setWho('');
+    setType('');
+  };
+  return (
+    <fieldset className="fields relations">
+      <legend>Relationships</legend>
+      <datalist id="relation-types">{[...new Set(RELATION_TYPES.map((t) => t.label))].map((t) => <option key={t} value={t} />)}</datalist>
+      {views.length > 0 && <p className="hint">Each line reads “<em>name</em> is {entry.name}’s <em>relationship</em>”. Dates are optional; the map can show a single year.</p>}
+      {views.map((v) => {
+        const other = find(v.other);
+        return (
+          <div key={`${v.owner}#${v.index}`} className="relation-row">
+            {other ? <button className="link" onClick={() => onSelect(other.path)}>{v.other}</button> : <span title="No character note has this name">{v.other} <span className="hint">(missing)</span></span>}
+            <CommitInput aria-label={`What ${v.other} is to ${entry.name}`} list="relation-types" placeholder="Relationship" value={v.type} onCommit={(t) => edit(v, { type: t.trim() })} />
+            <CommitInput aria-label="From" placeholder="From" className="year" value={v.from} onCommit={(t) => edit(v, { from: t.trim() })} />
+            <CommitInput aria-label="Until" placeholder="Until" className="year" value={v.until} onCommit={(t) => edit(v, { until: t.trim() })} />
+            <CommitInput aria-label="Note" placeholder="Note" value={v.note} onCommit={(t) => edit(v, { note: t.trim() })} />
+            <button className="link" aria-label={`Remove the relationship with ${v.other}`} onClick={() => onPlan((p) => removeRelation(p, v))}>✕</button>
+          </div>
+        );
+      })}
+      {others.length > 0 ? (
+        <form className="relation-row" onSubmit={(e) => { e.preventDefault(); add(); }}>
+          <select aria-label="Related character" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">Add a relationship with…</option>
+            {others.map((e) => <option key={e.path} value={e.name}>{e.name}</option>)}
+          </select>
+          <input aria-label="Relationship" list="relation-types" placeholder="is their… (e.g. Parent)" value={type} onChange={(e) => setType(e.target.value)} />
+          <button type="submit" disabled={!who}>Add</button>
+        </form>
+      ) : <p className="hint">Add another character to relate them.</p>}
+    </fieldset>
   );
 }

@@ -5,7 +5,7 @@ import { parseFrontmatter, setField, stringifyFrontmatter } from './markdown';
 import { safeName, uniqueName } from './model';
 import {
   ENTITY_KINDS, PLANNING_DIR, PLOTLINE_COLORS, SCENES_DIR, seriesDir, TIMELINE_FILE,
-  type Beat, type Card, type Entity, type EntityKind, type Plan, type Plotline, type Scope,
+  type Beat, type Card, type Entity, type EntityKind, type Plan, type Plotline, type Relationship, type Scope,
 } from './plan';
 
 /*
@@ -15,15 +15,16 @@ import {
  *   The Long Road/Planning/Scenes/<card>.md   `type: scene`, beat, plotline, order, characters, places,
  *                                             tags, section; the text is the scene description
  *   The Long Road/Planning/Characters/<name>.md, Places/…, Notes/…
- *                                             `type`, category, image, tags and custom fields; the text
- *                                             is the description
+ *                                             `type`, category, image, tags, custom fields and, for
+ *                                             characters, `relationships` (to, type, from, until, note);
+ *                                             the text is the description
  *   <Series> Series Bible/Characters/…        the same, shared by every book with `series: <Series>`
  *
  * As with sections, a note is written only when what Quire would write for it changed,
  * frontmatter is edited in place, and outside changes are kept as conflict copies.
  */
 
-const RESERVED = new Set(['type', 'category', 'image', 'tags', 'aliases', 'cssclasses']);
+const RESERVED = new Set(['type', 'category', 'image', 'tags', 'relationships', 'aliases', 'cssclasses']);
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
 
@@ -243,11 +244,45 @@ function readEntity(path: string, kind: EntityKind, scope: Scope, root: string, 
     fields: Object.entries(data)
       .filter(([k, v]) => !RESERVED.has(k) && plain(v))
       .map(([key, v]) => ({ key, value: v === null ? '' : String(v) })),
+    relationships: kind === 'character' ? readRelationships(data.relationships) : [],
     body: body.replace(/^\n+/, '').replace(/\s+$/, ''),
   };
 }
 
+const scalar = (v: unknown) => (isStr(v) ? v.trim() : typeof v === 'number' ? String(v) : '');
+
+function readRelationships(v: unknown): Relationship[] {
+  return (Array.isArray(v) ? v : []).map(record).flatMap((r) => {
+    const to = isStr(r.to) ? unlink(r.to) : '';
+    return to ? [{ to, type: scalar(r.type), from: scalar(r.from), until: scalar(r.until), note: scalar(r.note) }] : [];
+  });
+}
+
 /* ---------- Writing ---------- */
+
+/** A year stays a number in YAML, as someone typing it in Obsidian would write it. */
+const yearish = (s: string) => (/^-?\d{1,6}$/.test(s) ? Number(s) : s);
+
+function writeRelationships(doc: YAML.Document, rels: Relationship[]) {
+  setField(doc, 'relationships', rels.length ? rels.map((r) => ({
+    to: link(r.to),
+    ...(r.type ? { type: r.type } : {}),
+    ...(r.from ? { from: yearish(r.from) } : {}),
+    ...(r.until ? { until: yearish(r.until) } : {}),
+    ...(r.note ? { note: r.note } : {}),
+  })) : undefined);
+}
+
+/** Put the custom fields in the entry's order, among the places they already hold in the note. */
+function orderFields(doc: YAML.Document, fields: Entity['fields']) {
+  const map = doc.contents;
+  if (!YAML.isMap(map)) return;
+  const keyOf = (item: (typeof map.items)[number]) => (YAML.isScalar(item.key) ? String(item.key.value) : String(item.key));
+  const rank = new Map(fields.map((f, i) => [f.key, i]));
+  const slots = map.items.flatMap((item, i) => (rank.has(keyOf(item)) ? [i] : []));
+  const sorted = slots.map((i) => map.items[i]).sort((a, b) => rank.get(keyOf(a))! - rank.get(keyOf(b))!);
+  slots.forEach((slot, j) => (map.items[slot] = sorted[j]));
+}
 
 const list = (doc: YAML.Document, key: string, values: string[]) => setField(doc, key, values.length ? values : undefined);
 const text = (body: string) => (body.trim() ? `${body.trim()}\n` : '');
@@ -290,5 +325,7 @@ function composeEntity(e: Entity, source: Source | undefined, root: string): str
     const was = current === null || current === undefined ? '' : String(current);
     if (was !== f.value || !doc.has(f.key)) doc.set(f.key, f.value === '' ? null : f.value);
   }
+  orderFields(doc, e.fields);
+  if (e.kind === 'character') writeRelationships(doc, e.relationships);
   return stringifyFrontmatter(doc, source && source.body.replace(/^\n+/, '').replace(/\s+$/, '') === e.body ? source.body : text(e.body));
 }
