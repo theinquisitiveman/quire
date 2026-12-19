@@ -75,3 +75,49 @@ export function Menu({ label, title, children, align = 'left', className = '', k
     </details>
   );
 }
+
+/**
+ * A handle on the edge of a pane, dragged (or moved with the arrow keys) to change its width.
+ * `grows` is the direction that widens the pane; a double-click puts it back to its usual width.
+ */
+export function Splitter({ label, className, width, range, grows, onWidth }: {
+  label: string;
+  className: string;
+  width: number;
+  range: { min: number; max: number; initial: number };
+  grows: 'left' | 'right';
+  onWidth: (w: number) => void;
+}) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const clamp = (w: number) => Math.round(Math.min(range.max, Math.max(range.min, w)));
+  const end = () => {
+    start.current = null;
+    document.body.classList.remove('resizing');
+  };
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={width} aria-valuemin={range.min} aria-valuemax={range.max}
+      tabIndex={0} className={`splitter ${className}`} title={`${label}: drag to resize, double-click to reset`}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: width };
+        document.body.classList.add('resizing');
+      }}
+      onPointerMove={(e) => {
+        if (!start.current) return;
+        const dx = e.clientX - start.current.x;
+        onWidth(clamp(start.current.w + (grows === 'right' ? dx : -dx)));
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onDoubleClick={() => onWidth(range.initial)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 64 : 16;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const wider = (e.key === 'ArrowRight') === (grows === 'right');
+          onWidth(clamp(width + (wider ? step : -step)));
+        }
+      }} />
+  );
+}

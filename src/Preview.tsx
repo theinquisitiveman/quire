@@ -31,15 +31,15 @@ function useImages(session: BookSession, html: string) {
 }
 
 export function Preview({ book, chapter, session }: { book: Book; chapter: Chapter; session: BookSession }) {
-  const [mode, setMode] = useState<'ebook' | 'print'>('ebook');
+  const [mode, setMode] = useState<'ebook' | 'print'>('print');
   return (
     <div className="preview">
       <div className="segmented" role="tablist" aria-label="Preview format">
-        <button role="tab" aria-selected={mode === 'ebook'} className={mode === 'ebook' ? 'on' : ''} onClick={() => setMode('ebook')}>
-          Ebook
-        </button>
         <button role="tab" aria-selected={mode === 'print'} className={mode === 'print' ? 'on' : ''} onClick={() => setMode('print')}>
           Print
+        </button>
+        <button role="tab" aria-selected={mode === 'ebook'} className={mode === 'ebook' ? 'on' : ''} onClick={() => setMode('ebook')}>
+          Ebook
         </button>
       </div>
       {mode === 'ebook' ? <EbookPreview book={book} chapter={chapter} session={session} /> : <PrintPreview book={book} chapter={chapter} session={session} />}

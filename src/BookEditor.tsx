@@ -11,7 +11,7 @@ import { allPaths, BOARDS_DIR, today, CARD_COLORS, ENTITY_KINDS, notePath, type 
 import { PlanSession } from './planfs';
 import { PlanView, type PlanTab } from './PlanView';
 import { Sidebar, type View } from './Sidebar';
-import { ACCENTS, setAppearance, useAppearance, type Accent } from './appearance';
+import { ACCENTS, PANEL_WIDTH, setAppearance, SIDE_WIDTH, useAppearance, type Accent } from './appearance';
 import { saveFile } from './platform';
 import type { Editor } from '@tiptap/react';
 import { ElementPanel } from './ElementPanel';
@@ -23,7 +23,7 @@ import { Matcher } from './mentions';
 import { Preview } from './Preview';
 import { printBook } from './print';
 import { ThemePanel } from './ThemePanel';
-import { CommitInput, Menu } from './ui';
+import { CommitInput, Menu, Splitter } from './ui';
 import { slug } from './util';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -46,7 +46,21 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const [openEntry, setOpenEntry] = useState<string | undefined>();
   /** Sections open as tabs above the editor. */
   const [tabs, setTabs] = useState<string[]>([]);
-  const [panelOpen, setPanelOpen] = useState(true);
+  // On a narrow screen the side panel slides over the page, so it starts closed there.
+  const [panelOpen, setPanelOpen] = useState(() => !window.matchMedia('(max-width: 1100px)').matches);
+  /** The navigator, as a drawer on a phone-sized screen. */
+  const [navOpen, setNavOpen] = useState(false);
+  const layout = useAppearance();
+  // Escape closes the navigator drawer, and the side panel where it slides over the page.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open], .menu[open]')) return;
+      setNavOpen(false);
+      if (window.matchMedia('(max-width: 1100px)').matches) setPanelOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<'preview' | 'theme' | 'elements' | 'notes' | 'goals' | 'history'>('preview');
@@ -397,8 +411,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
 
   const writing = view === 'write';
   return (
-    <div className={`workspace${writing ? '' : ' planning'}${writing && panelOpen ? '' : ' no-panel'}`}>
+    <div className={`workspace${writing ? '' : ' planning'}${writing && panelOpen ? '' : ' no-panel'}${navOpen ? ' nav-open' : ''}`}>
       <header className="topbar">
+        <button className="icon-button nav-toggle" aria-label="Navigator" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
         <button className="link back" onClick={onClose} title="Back to the library">← Library</button>
         <h1>{book.title || 'Untitled'}</h1>
         <span className={`save ${saveState}`} role="status">
@@ -442,7 +457,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       )}
 
       <Sidebar book={book} plan={plan} numbers={numbers} selectedId={selected?.id ?? null} view={view}
-        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onTemplate={() => setTemplate(null)} onMove={moveTo} onStep={move} onRemove={remove} onNewBoard={newBoard} />
+        onSection={(id) => { setNavOpen(false); openSection(id); }} onView={(v) => { setNavOpen(false); showView(v); }} onAdd={addSection} onTemplate={() => setTemplate(null)} onMove={moveTo} onStep={move} onRemove={remove} onNewBoard={newBoard} />
+      <Splitter label="Navigator width" className="side" width={layout.sideWidth} range={SIDE_WIDTH} grows="right" onWidth={(sideWidth) => setAppearance({ sideWidth })} />
+      <div className="scrim for-nav" onClick={() => setNavOpen(false)} />
 
       {!writing ? (
         <main className="main plan-main">
@@ -513,13 +530,18 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         </div>
       </main>
 
-      {panelOpen && (
+      {panelOpen && (<>
+        <Splitter label="Side panel width" className="panel-edge" width={layout.panelWidth} range={PANEL_WIDTH} grows="left" onWidth={(panelWidth) => setAppearance({ panelWidth })} />
+        <div className="scrim for-panel" onClick={() => setPanelOpen(false)} />
         <aside className="panel">
+          <div className="panel-head">
           <div className="segmented" role="tablist" aria-label="Side panel">
             <button role="tab" aria-selected={panel === 'preview'} className={panel === 'preview' ? 'on' : ''} onClick={() => setPanel('preview')}>Preview</button>
             {([['elements', 'Elements'], ['notes', 'Notes'], ['goals', 'Goals'], ['history', 'History'], ['theme', 'Format']] as const).map(([k, text]) => (
               <button key={k} role="tab" aria-selected={panel === k} className={panel === k ? 'on' : ''} onClick={() => setPanel(k)}>{text}</button>
             ))}
+          </div>
+          <button className="icon-button panel-close" aria-label="Close the side panel" onClick={() => setPanelOpen(false)}>✕</button>
           </div>
           {panel === 'preview'
             ? selected && <Preview book={book} chapter={selected} session={session} />
@@ -534,7 +556,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
                     ? <HistoryPanel folder={folder} book={book} chapter={selected} onRestore={(id, patch) => { updateChapter(id, patch); setRevision((r) => r + 1); }} />
                     : <ThemePanel theme={book.theme} onChange={(theme) => update((b) => ({ ...b, theme }))} />}
         </aside>
-      )}
+      </>)}
       </>)}
       {template !== undefined && (
         <TemplateDialog initial={template} hasBeats={plan.beats.length > 0} onApply={applyTemplate} onClose={() => setTemplate(undefined)} />
