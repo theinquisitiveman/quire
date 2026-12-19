@@ -24,6 +24,8 @@ export interface PlanViewProps {
   onOpenSection: (id: string) => void;
   /** Start a new chapter for a card and link it. */
   onWriteCard: (card: Card) => void;
+  /** Use a template: its beats, its chapters, or both. */
+  onTemplate: (s: Structure) => void;
   /** Which part of the plan is shown, chosen in the sidebar. */
   tab: PlanTab;
   /** A bible entry to show first. */
@@ -52,15 +54,7 @@ export function PlanView(props: PlanViewProps) {
     setEditing(path);
   };
 
-  const applyStructure = (s: Structure) => {
-    if (plan.beats.length && !confirm(`Add the ${s.beats.length} beats of “${s.name}” after your current beats?`)) return;
-    onPlan((p) => {
-      const beats = [...p.beats];
-      for (const b of s.beats) beats.push({ ...b, name: uniqueName(b.name, beats.map((x) => x.name)) });
-      const plotlines = p.plotlines.length ? p.plotlines : s.plotlines.map((name, i) => ({ name, color: PLOTLINE_COLORS[i % PLOTLINE_COLORS.length] }));
-      return { ...p, beats, plotlines };
-    });
-  };
+  const applyStructure = (s: Structure) => props.onTemplate(s);
   const fromManuscript = () => onPlan((p) => planFromManuscript(p, book, scenesDir));
 
   const addLane = (kind: 'beat' | 'plotline') =>

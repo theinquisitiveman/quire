@@ -44,3 +44,17 @@ describe('writing aids', () => {
     ]);
   });
 });
+
+describe('templates', () => {
+  it('make a chapter per beat with its guidance, and add beats after existing ones', async () => {
+    const { STRUCTURES, templateChapters, withStructure } = await import('./structures');
+    const { emptyPlan } = await import('./plan');
+    const s = STRUCTURES.find((x) => x.name === 'Thesis')!;
+    expect(templateChapters(s)[0]).toEqual({ title: 'Abstract', notes: 'The question, method, findings and contribution, in 300 words.' });
+    const once = withStructure(emptyPlan(), s);
+    const twice = withStructure(once, s);
+    expect(twice.beats).toHaveLength(s.beats.length * 2);
+    expect(new Set(twice.beats.map((b) => b.name)).size).toBe(twice.beats.length);
+    expect(twice.plotlines).toEqual(once.plotlines);
+  });
+});

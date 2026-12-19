@@ -1,4 +1,5 @@
-import type { Beat, EntityKind } from './plan';
+import { uniqueName } from './model';
+import { PLOTLINE_COLORS, type Beat, type EntityKind, type Plan } from './plan';
 
 /** A story or argument structure: beats grouped into acts, with a hint for each, and starting plotlines. */
 export interface Structure {
@@ -197,6 +198,134 @@ export const STRUCTURES: Structure[] = [
       ['Legacy', 'Why it still matters, and the lesson for today.'],
     ]],
   ]),
+  structure('27-chapter method', 'Fiction', FICTION, [
+    ['Act I: Setup', [
+      ['Introduction', 'The hero in their ordinary world, and what they lack.'],
+      ['Inciting incident', 'Something happens that the hero cannot ignore.'],
+      ['Immediate reaction', 'The hero reacts on impulse: refusal, panic or denial.'],
+      ['Reaction', 'Thinking it over. What is at stake becomes clear.'],
+      ['Action', 'The hero decides to act, and takes a first step.'],
+      ['Consequence', 'The step has a result, good or bad, that raises the stakes.'],
+      ['Pressure', 'Things tighten: the antagonist or the clock pushes harder.'],
+      ['Pinch', 'The antagonist shows their power; the hero sees what they are up against.'],
+      ['Push', 'The hero is pushed through a door they cannot go back through.'],
+    ]],
+    ['Act II: Conflict', [
+      ['New world', 'The hero in unfamiliar territory, with new rules.'],
+      ['Fun and games', 'Trying things out: allies, enemies, small wins and losses.'],
+      ['Old life', 'A reminder of what they left; the pull to go back.'],
+      ['Build up', 'Plans and preparation for a bigger move.'],
+      ['Midpoint', 'A reversal or revelation that changes the hero’s understanding.'],
+      ['Reversal', 'The hero acts on the new understanding; the game changes.'],
+      ['Consequence', 'The change has a cost.'],
+      ['Trials', 'Obstacles multiply; the hero is tested.'],
+      ['Darkest moment', 'Everything falls apart. All seems lost.'],
+    ]],
+    ['Act III: Resolution', [
+      ['Power within', 'The hero finds what they needed all along.'],
+      ['Action', 'A new plan, born of the lesson learned.'],
+      ['Ally', 'Help arrives, or a friendship is put to the test.'],
+      ['Midpoint', 'A last twist raises the stakes once more.'],
+      ['Darkest moment', 'The final obstacle seems impossible.'],
+      ['Power within', 'The hero commits fully, changed.'],
+      ['Climax', 'The final confrontation.'],
+      ['Resolution', 'The outcome of the climax, and its cost.'],
+      ['New world', 'Life after: how the hero and their world have changed.'],
+    ]],
+  ]),
+  structure('Romancing the beat', 'Fiction', ['Romance', 'External plot'], [
+    ['Setup', [
+      ['Introduce the first lead', 'Their life, their wound, and what is missing.'],
+      ['Introduce the second lead', 'Their life, their wound, and what is missing.'],
+      ['Meet', 'The leads meet, with spark and friction.'],
+      ['No way', 'Why this can never work.'],
+      ['Adhesion', 'Something forces them to stay together.'],
+    ]],
+    ['Falling in love', [
+      ['No way, part two', 'Resisting the attraction.'],
+      ['Inkling of desire', 'A moment when one sees the other differently.'],
+      ['Deepening desire', 'Closer: shared secrets and growing trust.'],
+      ['Maybe this could work', 'Hope; they let their guard down.'],
+      ['Midpoint of love', 'A kiss, a confession or a night together.'],
+    ]],
+    ['Retreat', [
+      ['Inkling of doubt', 'The old wound speaks up.'],
+      ['Deepening doubt', 'The reasons it cannot work come back.'],
+      ['Retreat', 'One or both pulls away to protect themselves.'],
+      ['Shields up', 'Defences rise; the outside conflict sharpens.'],
+      ['Break up', 'The relationship falls apart.'],
+    ]],
+    ['Fighting for love', [
+      ['Dark night of the soul', 'Alone, each faces what they lost and why.'],
+      ['Wake up', 'Each realises what they must change.'],
+      ['Grand gesture', 'One proves their love at real cost.'],
+      ['What we’ve become', 'The happy ending, earned. The leads, changed, together.'],
+    ]],
+  ]),
+  structure('Biography', 'Nonfiction', ['Life', 'Times', 'Work'], [
+    ['Origins', [
+      ['Prologue', 'A defining moment from the middle of the life, to draw the reader in.'],
+      ['Family and birth', 'Where and to whom they were born; the world they entered.'],
+      ['Childhood', 'The experiences and people that shaped them.'],
+      ['Education', 'What they learned, from whom, and what they rejected.'],
+    ]],
+    ['The life', [
+      ['First steps', 'Early work, ambitions and false starts.'],
+      ['Breakthrough', 'The moment they became who they are remembered as.'],
+      ['Height', 'At the peak: achievements, relationships, rivals.'],
+      ['Struggle', 'Setbacks, failures, private troubles.'],
+      ['Later years', 'How they changed, and what they made of their life.'],
+    ]],
+    ['Afterwards', [
+      ['Death', 'The end, and how it was received.'],
+      ['Legacy', 'What they left behind, and how they are seen now.'],
+      ['Sources', 'Notes on sources, interviews and archives.'],
+    ]],
+  ]),
+  structure('Book proposal', 'Nonfiction', ['Proposal'], [
+    ['', [
+      ['Overview', 'The book in two pages: the idea, why now, and why it matters.'],
+      ['About the author', 'Why you are the one to write it: experience, credentials, platform.'],
+      ['Target readers', 'Who will buy it, how many of them there are, and where they are.'],
+      ['Competing titles', 'Five to ten similar books, and how this one differs.'],
+      ['Marketing and platform', 'How you will reach readers: audience, media, events, partners.'],
+      ['Chapter outline', 'A paragraph or two for each chapter.'],
+      ['Sample chapter', 'One or two finished chapters, usually the first.'],
+      ['Specifications', 'Length, delivery date, illustrations and anything special.'],
+    ]],
+  ]),
+  structure('Self-help', 'Nonfiction', ['Teaching', 'Stories', 'Exercises'], [
+    ['The problem', [
+      ['Introduction', 'Who this book is for, and the change it promises.'],
+      ['Your story', 'How you found the answer, briefly and honestly.'],
+      ['The problem', 'What the reader is stuck in, and what it costs them.'],
+      ['Why the usual advice fails', 'The common fixes and why they do not last.'],
+    ]],
+    ['The solution', [
+      ['The big idea', 'The insight at the centre of the book.'],
+      ['Principle 1', 'One principle: explanation, story, evidence and an exercise.'],
+      ['Principle 2', 'One principle: explanation, story, evidence and an exercise.'],
+      ['Principle 3', 'One principle: explanation, story, evidence and an exercise.'],
+    ]],
+    ['The new life', [
+      ['Obstacles', 'What will get in the way, and how to keep going.'],
+      ['The plan', 'A step-by-step plan for the next 30 days.'],
+      ['Conclusion', 'Who the reader can become. A last encouragement.'],
+    ]],
+  ]),
+  structure('Thesis', 'Nonfiction', ['Argument', 'Evidence'], [
+    ['', [
+      ['Abstract', 'The question, method, findings and contribution, in 300 words.'],
+      ['Introduction', 'The question, why it matters, and how the thesis is organised.'],
+      ['Literature review', 'What is known, the debate, and the gap this work fills.'],
+      ['Methodology', 'How you studied it, and why this way.'],
+      ['Results', 'What you found, without interpretation.'],
+      ['Discussion', 'What the findings mean, their limits, and how they answer the question.'],
+      ['Conclusion', 'The contribution, its implications, and future work.'],
+      ['References', 'Every source cited.'],
+      ['Appendices', 'Data, instruments and material too detailed for the main text.'],
+    ]],
+  ]),
 ];
 
 /** Field sets for new bible entries. */
@@ -222,3 +351,15 @@ export const ENTRY_TEMPLATES: EntryTemplate[] = [
   { name: 'Blank', kind: 'note', fields: [] },
   { name: 'Research', kind: 'note', fields: ['Source', 'Link', 'Use in'] },
 ];
+
+/** The plan with a structure's beats added after its own, and its plotlines if it has none. */
+export function withStructure(p: Plan, s: Structure): Plan {
+  const beats = [...p.beats];
+  for (const b of s.beats) beats.push({ ...b, name: uniqueName(b.name, beats.map((x) => x.name)) });
+  const plotlines = p.plotlines.length ? p.plotlines : s.plotlines.map((name, i) => ({ name, color: PLOTLINE_COLORS[i % PLOTLINE_COLORS.length] }));
+  return { ...p, beats, plotlines };
+}
+
+/** A chapter for each beat: titled after it, with its guidance kept in the chapter's notes. */
+export const templateChapters = (s: Structure) =>
+  s.beats.map((b) => ({ title: b.name, notes: [b.act, b.note].filter(Boolean).join(': ') }));

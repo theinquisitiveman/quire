@@ -15,6 +15,8 @@ import { ACCENTS, setAppearance, useAppearance, type Accent } from './appearance
 import { saveFile } from './platform';
 import type { Editor } from '@tiptap/react';
 import { ElementPanel } from './ElementPanel';
+import { templateChapters, withStructure, type Structure } from './structures';
+import { TemplateDialog } from './TemplateDialog';
 import { dailyVersion } from './versions';
 import { GoalsPanel, HistoryPanel, NotesPanel } from './WritingPanels';
 import { Matcher } from './mentions';
@@ -63,6 +65,8 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   /** The book's words when it was opened: daily progress starts counting from the first change. */
   const loadedWords = useRef<number | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  /** The template dialog: closed, open to pick one, or open on one. */
+  const [template, setTemplate] = useState<Structure | null | undefined>(undefined);
   /** Undo and redo for the plan. Reloading the plan from disk starts it afresh. */
   const planHistory = useMemo(() => new History<Plan>(), [planSession]);
 
@@ -256,6 +260,22 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   const selected = book.chapters.find((c) => c.id === selectedId) ?? book.chapters[0];
   const totalWords = bookWords(book);
 
+  const applyTemplate = (s: Structure, opts: { beats: boolean; chapters: boolean }) => {
+    setTemplate(undefined);
+    if (opts.beats) updatePlan((p) => withStructure(p, s));
+    if (!opts.chapters) return;
+    // Notes in the manuscript folder itself, placed after the last section of the main text.
+    const made = templateChapters(s).map((t) => ({ ...session.newSection(book, { type: 'chapter', title: t.title, html: '<p></p>' }), notes: t.notes }));
+    update((b) => {
+      let all = b.chapters.filter((c) => !isGenerated(c));
+      let after = all.findLast((c) => c.matter === 'body')?.id;
+      for (const ch of made) { all = insertByMatter(all, ch, after); after = ch.id; }
+      return { ...b, chapters: placeGenerated(all) };
+    });
+    if (made[0]) openSection(made[0].id);
+    notify(`Added ${made.length} chapters from “${s.name}”. Each chapter’s guidance is under Notes in the side panel.`);
+  };
+
   const addSection = (type: ChapterType) => {
     const ch = session.newSection(book, { type, title: '', html: '<p></p>' }, selected?.id);
     update((b) => ({ ...b, chapters: placeGenerated(insertByMatter(b.chapters, ch, selected?.id)) }));
@@ -422,12 +442,12 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       )}
 
       <Sidebar book={book} plan={plan} numbers={numbers} selectedId={selected?.id ?? null} view={view}
-        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onMove={moveTo} onStep={move} onRemove={remove} onNewBoard={newBoard} />
+        onSection={openSection} onView={(v) => showView(v)} onAdd={addSection} onTemplate={() => setTemplate(null)} onMove={moveTo} onStep={move} onRemove={remove} onNewBoard={newBoard} />
 
       {!writing ? (
         <main className="main plan-main">
           <PlanView book={book} plan={plan} session={planSession} onPlan={updatePlan} onOpenSection={openSection}
-            onWriteCard={writeCard} tab={view} openEntry={openEntry} onTab={showView} />
+            onWriteCard={writeCard} tab={view} openEntry={openEntry} onTab={showView} onTemplate={setTemplate} />
         </main>
       ) : (<>
       <main className="main">
@@ -516,6 +536,9 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         </aside>
       )}
       </>)}
+      {template !== undefined && (
+        <TemplateDialog initial={template} hasBeats={plan.beats.length > 0} onApply={applyTemplate} onClose={() => setTemplate(undefined)} />
+      )}
     </div>
   );
 }

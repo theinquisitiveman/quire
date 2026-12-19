@@ -16,6 +16,7 @@ interface Props {
   onSection: (id: string) => void;
   onView: (view: PlanTab) => void;
   onAdd: (type: ChapterType) => void;
+  onTemplate: () => void;
   /** Move a section before another of the same matter, or to the end of its matter. */
   onMove: (id: string, beforeId: string | null) => void;
   onStep: (id: string, delta: number) => void;
@@ -42,7 +43,7 @@ const BOARD_KINDS: [Board['kind'], string, string][] = [
   ['free', 'Blank board', '▢'],
 ];
 
-export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onView, onAdd, onMove, onStep, onRemove, onNewBoard }: Props) {
+export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onView, onAdd, onTemplate, onMove, onStep, onRemove, onNewBoard }: Props) {
   const [dragging, setDragging] = useState<Chapter | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
@@ -83,6 +84,9 @@ export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onVi
             .map(([t, s]) => <button key={t} role="menuitem" onClick={() => onAdd(t as ChapterType)}>{s.label}</button>)}
         </div>
       ))}
+      <div className="menu-group">
+        <button role="menuitem" onClick={onTemplate}>Chapters from a template…</button>
+      </div>
     </Menu>
   );
 

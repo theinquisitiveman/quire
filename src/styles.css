@@ -513,3 +513,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .todo-list input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent-bright); }
 .todo-list li.done span { text-decoration: line-through; color: var(--muted); }
 .todo-list li.overdue input[type='date'] { border-color: var(--danger); color: var(--danger); }
+
+/* Template dialog */
+.template-form { display: grid; gap: 12px; }
+.template-beats { margin: 0; padding-left: 32px; max-height: 340px; overflow: auto; display: grid; gap: 4px; font-size: 14px; }
+.template-beats .hint { font-size: 13px; }
+label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+label.check input { margin-top: 3px; }

@@ -1,6 +1,6 @@
 # Quire
 
-A book planning, writing and formatting app for the Mac and the web. Plan the story on a timeline with a story bible, write chapters, pick a theme, preview the ebook and the print layout side by side, and export EPUB, DOCX or a print-ready PDF.
+A book planning, writing and formatting app for the Mac and the web. Plan the story on a plot grid, boards and a story bible, write chapters beside your notes and story elements, track goals, keep versions, pick a theme, preview the ebook and the print layout, and export EPUB, DOCX or a print-ready PDF. No AI.
 
 ## Your books are Markdown notes
 
@@ -19,12 +19,17 @@ The Long Road/
   Planning/Scenes/Storm.md       a scene card: beat, plotline, order, characters, places, tags,
                                  section (the chapter it is written in); the text is its description
   Planning/Characters/Ada.md     category, image, tags and custom fields; the text is the description
-  Planning/Places/…, Planning/Notes/…
+  Planning/Places/…, Planning/Objects/…, Planning/Organizations/…, Planning/Notes/…
+  Planning/Boards/Plot.md        a board: cards (text, links, images, links to chapters or elements) and arrows
+  Planning/Progress.md           words in the book at the end of each day you wrote
+  Planning/Stash.md              passages cut from the book, kept for later
+  Planning/To-do.md              tasks, as Obsidian tasks (`- [ ] Fix the opening 📅 2027-01-10`)
+  Planning/Versions/….json       saved versions of the manuscript
   images/…
 Coast Series Bible/Characters/…  shared by every book whose index note has `series: Coast`
 ```
 
-A section note has frontmatter (`type`, `subtitle`, `words`, `chapter`, …), then `# Title`, an optional italic subtitle line, and Markdown text. Images (`![…](../../images/x.png)`) and footnotes (`[^1]` / `[^1]: …`) are supported.
+A section note has frontmatter (`type`, `subtitle`, `words`, `chapter`, `goal`, `notes`, …), then `# Title`, an optional italic subtitle line, and Markdown text. Images (`![…](../../images/x.png)`) and footnotes (`[^1]` / `[^1]: …`) are supported. A comment on a passage is written as Obsidian shows it, a highlight followed by a hidden comment: `==the passage==%%the comment%%`; comments never reach the printed book, EPUB or Word file.
 
 - Quire rewrites a note only when you change it in Quire. Untouched notes stay byte-for-byte as they are, and frontmatter is edited in place, keeping its quoting and any extra keys.
 - In the index note, only the three section lists are regenerated, and only when sections are added, removed, renamed or moved. The rest of the note (logline, cover, notes) is left alone.
@@ -51,6 +56,15 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 
 ## Using it
 
+The screen has three panes. On the left, the **navigator**: the manuscript (drag sections to reorder them), the plan views, boards and story elements. In the middle, the chapter you are writing on a page, with tabs for the sections you have open, or the plan view you picked. On the right, a **panel** (◧ to hide it): *Preview* (ebook or print), *Elements* (the characters, places and so on named in this section), *Notes*, *Goals*, *History* and *Format*. *Aa* sets light or dark, the accent colour and the writing font.
+
+- **Scenes and subchapters:** a *Scene* continues its chapter after a scene break; a *Subchapter* continues it under a smaller heading. Neither starts a page or appears in the contents.
+- **Story elements in the text:** names and aliases (*Also known as*) of characters, places, objects and organisations are underlined as you write; click one to see its card. Typing the start of a name offers to complete it (Tab). Each element lists the sections that mention it.
+- **Notes:** each section has its own notes (kept in its frontmatter). Select a passage and press 💬 to comment on it, or ⤓ to cut it to the *Stash*, from where it can be put back at the cursor.
+- **Goals:** a word goal and deadline for the book (with the words a day needed to finish on time), a goal for each section, and a chart of the words written on each of the last 14 days.
+- **History:** a version of the manuscript is kept each day you open the book, and whenever you save one by name. Pick a version to see what changed in the open section, paragraph by paragraph, and restore it if you want it back.
+- **To-do:** tasks with due dates, under *Plan*.
+
 - **Library:** create a book, restore a `.quire.json` backup, or delete a book.
 - **Sections:** front matter (title page, copyright, dedication, epigraph, contents, foreword, preface), body (prologue, chapters, epilogue) and back matter. The title page and contents are generated.
 - **Import DOCX:** splits at Heading 1. "Chapter 3: The Storm" becomes a chapter titled "The Storm"; "Prologue", "About the Author" and similar become their section type; paragraphs of `***` or `#` become scene breaks.
@@ -62,16 +76,17 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 
 ## Planning
 
-*Plan* (next to *Write* at the top) holds the book's plan. Planning notes follow the same rules as sections: written only when changed in Quire, frontmatter edited in place, outside edits picked up, clashes kept as conflict copies. Cards refer to beats, plotlines, characters and places by name, so the notes read naturally in Obsidian (`characters: ["[[Ada]]"]`); renaming in Quire renames the note and updates the cards that use it. Manuscript notes are never changed by planning.
+The *Plan* group in the navigator holds the book's plan. Planning notes follow the same rules as sections: written only when changed in Quire, frontmatter edited in place, outside edits picked up, clashes kept as conflict copies. Cards refer to beats, plotlines, characters and places by name, so the notes read naturally in Obsidian (`characters: ["[[Ada]]"]`); renaming in Quire renames the note and updates the cards that use it. Manuscript notes are never changed by planning.
 
 - **Timeline:** a column per beat (grouped into acts) and a row per plotline, with scene cards in the cells. Drag cards between cells, or set beat and plotline in the card. Filter by character, place or tag (other cards fade), hide plotlines, swap rows and columns, change the card size. Cards whose beat or plotline no longer exists are listed under the grid.
-- **Structures:** start from the book's own chapters (one beat and linked card per chapter; parts become acts) or from a template: three-act, hero's journey, fifteen-beat sheet, story circle, seven-point, Freytag, mystery, kishōtenketsu, and for nonfiction big-idea, how-to framework, memoir, and narrative history.
+- **Structures:** start from the book's own chapters (one beat and linked card per chapter; parts become acts) or from a template: three-act, hero's journey, fifteen-beat sheet, story circle, seven-point, Freytag, mystery, kishōtenketsu, the 27-chapter method, romancing the beat, and for nonfiction big-idea, how-to framework, memoir, narrative history, biography, book proposal, self-help and thesis. A template can add its beats to the plot grid, a chapter for each beat (with the beat's guidance in the chapter's notes), or both: *Chapters from a template…* in the manuscript's + menu.
+- **Boards:** free-form canvases of cards and arrows. Cards hold text, a link, an image, or a chapter, element or scene (double-click to open it). A plot board starts with your beats in order; an elements board with your story elements by kind.
 - **Outline:** the cards in reading order under their acts and beats, with the chapter each is written in and its word count. *Start a chapter* creates a chapter from a card (its description becomes the first draft) and links them.
-- **Characters, places, notes:** searchable, grouped by category, with an image, tags, custom fields (from templates such as goal-motivation-conflict or a real person's details, or your own) and the scenes they appear in. A book with a *Series* (in Book details) also shows its series bible; the library groups books by series.
+- **Characters, places, objects, organisations, notes:** searchable, grouped by category, with an image, tags, custom fields (from templates such as goal-motivation-conflict or a real person's details, or your own) and the scenes they appear in. A book with a *Series* (in Book details) also shows its series bible; the library groups books by series.
 - **Relationships:** on a character, add ties to other characters ("Bob is Ada's Parent"), with optional from/until dates and a note. Each tie is kept once, in one character's note (`relationships:` with `to: "[[Bob]]"`, `type`, `from`, `until`, `note`), and shown from the other side by its inverse (Ada is Bob's Child). The *Relationships* tab draws them as a map: family ties as a family tree, older generations above, other ties as dashed lines; cards are coloured by category (for example a family name) and can be dragged; *Show year* fades characters not alive then (from *Born*/*Died* fields) and ties not yet begun or already ended. Obsidian's graph does not draw links nested in a list of maps, so these ties show in Quire, not in Obsidian's graph.
 - **Field order:** drag a field (or use its arrows) to reorder it; every entry of that kind takes the same order for the fields it has.
 - **Export plan (DOCX):** the outline and the story bible as a Word document.
-- **Undo / Redo:** buttons next to *Plan*, or ⌘Z / ⇧⌘Z outside text fields. Every plan change can be stepped back, including adding a structure or building from the chapters; a burst of typing is one step. The history starts afresh when the plan is reloaded from disk. Undoing *Start a chapter* unlinks the card but keeps the chapter.
+- **Undo / Redo:** buttons in the top bar while a plan view is open, or ⌘Z / ⇧⌘Z outside text fields. Every plan change can be stepped back, including adding a structure or building from the chapters; a burst of typing is one step. The history starts afresh when the plan is reloaded from disk. Undoing *Start a chapter* unlinks the card but keeps the chapter.
 
 ## How it fits together
 
@@ -93,6 +108,12 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 | `src/PlanView.tsx`, `src/Bible.tsx` | Timeline, outline, scene and beat dialogs; characters, places and notes |
 | `src/relations.ts`, `src/RelationMap.tsx` | Character relationships and the relationship map |
 | `src/history.ts` | Undo and redo for the plan |
+| `src/BookEditor.tsx`, `src/Sidebar.tsx` | The three-pane workspace and the navigator |
+| `src/ChapterEditor.tsx`, `src/mentions.ts`, `src/ElementPanel.tsx` | The editor; story elements named in the text |
+| `src/BoardView.tsx` | Boards |
+| `src/WritingPanels.tsx`, `src/comments.ts`, `src/versions.ts` | Notes, comments, stash, goals, history, to-do |
+| `src/TemplateDialog.tsx` | Starting from a template |
+| `src/appearance.ts` | Light and dark, accent colour, writing font |
 | `src/docx.ts` | Word export of the manuscript and the plan |
 | `src-tauri/` | The Mac app shell and its print window |
 
