@@ -84,3 +84,36 @@ describe('relationships', () => {
     expect(aliveIn(bob, null)).toBe(true);
   });
 });
+
+describe('long family lines', () => {
+  it('reads years from dates as written, and lays out seven generations', async () => {
+    const { yearOf, relationMap } = await import('./relations');
+    expect(yearOf('12 March 1890')).toBe(1890);
+    expect(yearOf('03/12/1890')).toBe(1890);
+    expect(yearOf('c. 1920')).toBe(1920);
+    expect(yearOf('-44')).toBe(-44);
+    const { emptyPlan } = await import('./plan');
+    const person = (name: string, rel?: [string, string]) => ({
+      kind: 'character' as const, scope: 'book' as const, path: `P/${name}.md`, name, category: '', image: '', tags: [], aliases: [], fields: [],
+      relationships: rel ? [{ to: rel[0], type: rel[1], from: '', until: '', note: '' }] : [], body: '',
+    });
+    const names = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7'];
+    const plan = { ...emptyPlan(), entities: [...names.map((n, i) => person(n, i ? [names[i - 1], 'Parent'] : undefined)), person('X', ['G1', '5th great-grandparent'])] };
+    const gens = Object.fromEntries(relationMap(plan).nodes.map((n) => [n.entity.name, n.gen]));
+    expect(gens).toEqual({ G1: 0, G2: 1, G3: 2, G4: 3, G5: 4, G6: 5, G7: 6, X: 7 });
+  });
+});
+
+describe('shared fields', () => {
+  it('adds a field to every entry of the kind, and only to those lacking it', async () => {
+    const { addFieldsToKind, kindFields, emptyPlan } = await import('./plan');
+    const e = (name: string, kind: 'character' | 'place', fields: string[]) => ({
+      kind, scope: 'book' as const, path: `P/${name}.md`, name, category: '', image: '', tags: [], aliases: [],
+      fields: fields.map((key) => ({ key, value: key === 'Born' ? '1890' : '' })), relationships: [], body: '',
+    });
+    const plan = { ...emptyPlan(), entities: [e('A', 'character', ['Born']), e('B', 'character', []), e('Here', 'place', [])] };
+    const next = addFieldsToKind(plan, 'character', ['Born', 'Died']);
+    expect(next.entities.map((x) => x.fields.map((f) => `${f.key}=${f.value}`))).toEqual([['Born=1890', 'Died='], ['Born=', 'Died='], []]);
+    expect(kindFields(next, 'character')).toEqual(['Born', 'Died']);
+  });
+});

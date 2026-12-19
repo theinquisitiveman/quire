@@ -25,7 +25,14 @@ export const RELATION_TYPES: RelationType[] = [
   ...pair('Sibling', 'Sibling', 0),
   ...pair('Half-sibling', 'Half-sibling', 0),
   ...pair('Grandparent', 'Grandchild', 2),
+  ...pair('Great-grandparent', 'Great-grandchild', 3),
+  ...pair('2nd great-grandparent', '2nd great-grandchild', 4),
+  ...pair('3rd great-grandparent', '3rd great-grandchild', 5),
+  ...pair('4th great-grandparent', '4th great-grandchild', 6),
+  ...pair('5th great-grandparent', '5th great-grandchild', 7),
   ...pair('Aunt or uncle', 'Niece or nephew', 1),
+  ...pair('Great-aunt or uncle', 'Great-niece or nephew', 2),
+  ...pair('2nd great-aunt or uncle', '2nd great-niece or nephew', 3),
   ...pair('Cousin', 'Cousin', 0),
   ...pair('Adoptive parent', 'Adopted child', 1),
   ...pair('Step-parent', 'Stepchild', 1),
@@ -94,9 +101,10 @@ function editOwner(plan: Plan, view: RelationView, fn: (rels: Relationship[]) =>
   return { ...plan, entities: plan.entities.map((e) => (e.path === view.owner && e.relationships[view.index] ? { ...e, relationships: fn(e.relationships) } : e)) };
 }
 
-/** The first number in a date as written ("c. 1920", "1920-05-01", "-44"), or null. */
+/** The year in a date as written ("c. 1920", "1920-05-01", "12 March 1890", "-44"), or null. */
 export function yearOf(text: string): number | null {
-  const m = /-?\d+/.exec(text);
+  // A year of three or four digits wins over a day or month ("12 March 1890", "03/12/1890").
+  const m = /(?<!\d)-?\d{3,4}(?!\d)/.exec(text) ?? /-?\d+/.exec(text);
   return m ? Number(m[0]) : null;
 }
 

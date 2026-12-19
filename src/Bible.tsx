@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { allPaths, cardKey, ENTITY_KINDS, moveField, notePath, parseList, removeEntity, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
+import { addFieldsToKind, allPaths, cardKey, ENTITY_KINDS, kindFields, moveField, notePath, parseList, removeEntity, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
 import type { PlanSession } from './planfs';
 import { RELATION_TYPES, relationsOf, removeRelation, updateRelation, type RelationView } from './relations';
 import { appearances } from './mentions';
@@ -36,7 +36,8 @@ export function Bible({ kind, book, plan, session, onPlan, onEditCard, open, onO
     const path = notePath(`${session.root(scope)}/${info.folder}`, `New ${info.label.toLowerCase()}`, allPaths(plan));
     const entity: Entity = {
       kind, scope, path, name: path.slice(path.lastIndexOf('/') + 1, -3), category: '', image: '', tags: [],
-      aliases: [], fields: template.fields.map((key) => ({ key, value: '' })), relationships: [], body: '',
+      // The fields its kind already uses, or a starting template for the first one.
+      aliases: [], fields: (kindFields(plan, kind).length ? kindFields(plan, kind) : template.fields).map((key) => ({ key, value: '' })), relationships: [], body: '',
     };
     onPlan((p) => ({ ...p, entities: [...p.entities, entity] }));
     setSelected(path);
@@ -102,11 +103,13 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
 
   const set = (patch: Partial<Entity>) => onPlan((p) => ({ ...p, entities: p.entities.map((e) => (e.path === entry.path ? { ...e, ...patch } : e)) }));
   const setField = (i: number, value: string) => set({ fields: entry.fields.map((f, j) => (j === i ? { ...f, value } : f)) });
+  /** New fields go to every entry of this kind, so all characters (or places…) share them. */
   const addFields = (keys: string[]) => {
-    const have = new Set(entry.fields.map((f) => f.key.toLowerCase()));
-    const add = keys.map((k) => k.trim()).filter((k) => k && !have.has(k.toLowerCase()) && !/^(type|category|image|tags|aliases|cssclasses)$/i.test(k));
-    if (add.length) set({ fields: [...entry.fields, ...add.map((key) => ({ key, value: '' }))] });
+    const add = keys.map((k) => k.trim()).filter((k) => k && !/^(type|category|image|tags|aliases|cssclasses|relationships)$/i.test(k));
+    if (add.length) onPlan((p) => addFieldsToKind(p, entry.kind, add));
   };
+  const shared = kindFields(plan, entry.kind);
+  const missing = plan.entities.filter((e) => e.kind === entry.kind && shared.some((k) => !e.fields.some((f) => sameName(f.key, k)))).length;
   const listKey = cardKey(entry.kind);
   const move = (from: number, to: number) => onPlan((p) => moveField(p, entry.path, from, to));
   const kindPlural = ENTITY_KINDS[entry.kind].plural.toLowerCase();
@@ -160,7 +163,13 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
 
       <fieldset className="fields">
         <legend>Details</legend>
-        {entry.fields.length > 1 && <p className="hint">Drag ⠿ or use the arrows to reorder. The new order applies to all {kindPlural}.</p>}
+        {entry.fields.length > 1 && <p className="hint">Drag ⠿ or use the arrows to reorder. A new field, and the order, apply to all {kindPlural}.</p>}
+        {missing > 0 && (
+          <p className="hint">
+            {missing} {missing === 1 ? ENTITY_KINDS[entry.kind].label.toLowerCase() : kindPlural} {missing === 1 ? 'is' : 'are'} missing fields others have.{' '}
+            <button className="link" onClick={() => addFields(shared)}>Give all {kindPlural} the same fields</button>
+          </p>
+        )}
         {entry.fields.map((f, i) => (
           <div key={f.key} className={`field-row${dragging === i ? ' dragging' : ''}`}
             onDragOver={(e) => { if (dragging !== null) e.preventDefault(); }}

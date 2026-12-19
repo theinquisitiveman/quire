@@ -41,9 +41,17 @@ export function RelationMap({ plan, onOpen }: { plan: Plan; onOpen: (path: strin
   // Each parent's line to its children turns at its own height, so lines from different parents don't merge.
   const parents = [...new Set(layout.edges.filter((x) => x.family && x.gap > 0).map((x) => x.a))].sort((p, q) => pos.get(p)!.x - pos.get(q)!.x);
   const turn = (x: MapEdge) => pos.get(x.a)!.y + H + 16 + (parents.indexOf(x.a) % 4) * 14;
-  const tree = (x: MapEdge) => x.family && x.gap > 0 && pos.get(x.b)!.y > pos.get(x.a)!.y + H;
+  const tree = (x: MapEdge) => x.family && x.gap === 1 && pos.get(x.b)!.y > pos.get(x.a)!.y + H;
+  /** A tie that skips generations (great-grandparent, great-aunt): a curve past the rows between. */
+  const leap = (x: MapEdge) => x.family && x.gap > 1 && pos.get(x.b)!.y > pos.get(x.a)!.y + H;
   const edgePath = (x: MapEdge) => {
     const a = pos.get(x.a)!, b = pos.get(x.b)!;
+    if (leap(x)) {
+      const ax = a.x + W / 2, ay = a.y + H, bx = b.x + W / 2, by = b.y;
+      // Bow out towards the descendant's side, far enough to clear cards stacked between them.
+      const side = (bx < ax ? -1 : 1) * (W * 0.8 + 30);
+      return `M${ax},${ay} C${ax + side},${ay + ROW * 0.8} ${bx + side},${by - ROW * 0.8} ${bx},${by}`;
+    }
     if (tree(x)) {
       const mid = turn(x);
       return `M${a.x + W / 2},${a.y + H} V${mid} H${b.x + W / 2} V${b.y}`;
@@ -55,7 +63,7 @@ export function RelationMap({ plan, onOpen }: { plan: Plan; onOpen: (path: strin
   };
   const labelAt = (x: MapEdge) => {
     const a = pos.get(x.a)!, b = pos.get(x.b)!;
-    if (tree(x)) return { x: b.x + W / 2, y: b.y - 6 };
+    if (tree(x) || leap(x)) return { x: b.x + W / 2, y: b.y - 6 };
     if (Math.abs(a.y - b.y) < 1 && Math.abs(a.x - b.x) <= COL + 1) return { x: (a.x + b.x + W) / 2, y: a.y - 6 }; // above the pair
     return { x: (a.x + b.x + W) / 2, y: Math.min(a.y, b.y) - 28 };
   };

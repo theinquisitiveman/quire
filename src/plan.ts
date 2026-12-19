@@ -257,6 +257,25 @@ export function removeEntity(plan: Plan, path: string): Plan {
   };
 }
 
+/** Every field used by entries of a kind, in the order they first appear. */
+export function kindFields(plan: Plan, kind: EntityKind): string[] {
+  const keys: string[] = [];
+  for (const e of plan.entities) if (e.kind === kind) for (const f of e.fields) if (!keys.some((k) => sameName(k, f.key))) keys.push(f.key);
+  return keys;
+}
+
+/** Give every entry of a kind these fields, empty and at the end, where it does not have them yet. */
+export function addFieldsToKind(plan: Plan, kind: EntityKind, keys: string[]): Plan {
+  return {
+    ...plan,
+    entities: plan.entities.map((e) => {
+      if (e.kind !== kind) return e;
+      const add = keys.filter((k) => !e.fields.some((f) => sameName(f.key, k)));
+      return add.length ? { ...e, fields: [...e.fields, ...add.map((key) => ({ key, value: '' }))] } : e;
+    }),
+  };
+}
+
 /**
  * Move one of an entry's fields from index `from` to `to`, and give every entry of the same
  * kind that order: fields they share are rearranged among their own places, others stay put.
