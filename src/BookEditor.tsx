@@ -3,6 +3,7 @@ import { BookSession, exportBookZip } from './bookfs';
 import { ChapterEditor } from './ChapterEditor';
 import { importDocx } from './content';
 import { buildEpub } from './epub';
+import { History } from './history';
 import type { Folder } from './folders';
 import { markdownToHtml } from './markdown';
 import { CHAPTER_TYPES, chapterNumbers, displayTitle, isGenerated, placeGenerated, wordCount, type Book, type Chapter, type ChapterType } from './model';
@@ -45,6 +46,8 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
   /** Saves run one at a time, in order. */
   const saving = useRef<Promise<void>>(Promise.resolve());
   const edits = useRef(0);
+  /** Undo and redo for the plan. Reloading the plan from disk starts it afresh. */
+  const planHistory = useMemo(() => new History<Plan>(), [planSession]);
 
   const notify = (msg: string) => setNotices((n) => [...n.filter((m) => m !== msg), msg]);
 
@@ -115,6 +118,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
         const fresh = await load();
         if (stopped || edits.current !== before) return; // typing started meanwhile; the next save keeps both versions
         setWork(fresh);
+        planHistory.clear();
         setRevision((r) => r + 1);
         setSelectedId((id) => (fresh.book.chapters.some((c) => c.id === id) ? id : fresh.book.chapters[0]?.id ?? null));
         notify('Updated with changes made outside Quire.');
@@ -129,7 +133,7 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       clearInterval(id);
       window.removeEventListener('focus', check);
     };
-  }, [work !== null && work !== undefined, session, planSession, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [work !== null && work !== undefined, session, planSession, planHistory, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = useCallback(
     (fn: (w: Work) => Work) => {
@@ -147,7 +151,40 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     [flush],
   );
   const update = useCallback((fn: (b: Book) => Book) => change((w) => ({ ...w, book: fn(w.book) })), [change]);
-  const updatePlan = useCallback((fn: (p: Plan) => Plan) => change((w) => ({ ...w, plan: fn(w.plan) })), [change]);
+  const updatePlan = useCallback(
+    (fn: (p: Plan) => Plan) =>
+      change((w) => {
+        const plan = fn(w.plan);
+        if (plan !== w.plan) planHistory.record(w.plan);
+        return { ...w, plan };
+      }),
+    [change, planHistory],
+  );
+  const stepPlan = useCallback(
+    (dir: 'undo' | 'redo') => {
+      if (!work) return;
+      const plan = dir === 'undo' ? planHistory.undo(work.plan) : planHistory.redo(work.plan);
+      if (plan) change((w) => ({ ...w, plan }));
+    },
+    [work, change, planHistory],
+  );
+
+  // ⌘Z / ⇧⌘Z (Ctrl on other systems) in Plan mode. In a text field they stay the field's own undo.
+  useEffect(() => {
+    if (mode !== 'plan') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const redo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey);
+      if (!(redo || (key === 'z' && !e.shiftKey))) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      stepPlan(redo ? 'redo' : 'undo');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, stepPlan]);
 
   // A book that joins, leaves or changes series gets that series' bible: save, then reload the plan.
   const series = work?.book.series;
@@ -158,11 +195,13 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
       await flush();
       await saving.current;
       const plan = await planSession.load(series);
-      if (!stopped) setWork((w) => w && { ...w, plan });
+      if (stopped) return;
+      setWork((w) => w && { ...w, plan });
+      planHistory.clear();
     };
     reload().catch((err) => notify(`Could not read the series bible: ${errorText(err)}`));
     return () => void (stopped = true);
-  }, [series, planSession, flush]);
+  }, [series, planSession, planHistory, flush]);
 
   const updateChapter = useCallback(
     (chId: string, patch: Partial<Chapter>) =>
@@ -252,10 +291,13 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
     const anchor = before ?? book.chapters.findLast((c) => c.matter === 'body')?.id;
     const html = card.body.trim() ? markdownToHtml(card.body) : '<p></p>';
     const ch = session.newSection(book, { type: 'chapter', title: card.name, html }, anchor);
-    change((w) => ({
-      book: { ...w.book, chapters: placeGenerated(insertByMatter(w.book.chapters, ch, anchor)) },
-      plan: { ...w.plan, cards: w.plan.cards.map((c) => (c.path === card.path ? { ...c, section: ch.id } : c)) },
-    }));
+    change((w) => {
+      planHistory.record(w.plan);
+      return {
+        book: { ...w.book, chapters: placeGenerated(insertByMatter(w.book.chapters, ch, anchor)) },
+        plan: { ...w.plan, cards: w.plan.cards.map((c) => (c.path === card.path ? { ...c, section: ch.id } : c)) },
+      };
+    });
     openSection(ch.id);
   };
 
@@ -275,6 +317,12 @@ export function BookEditor({ folder, dir, onClose }: { folder: Folder; dir: stri
           <button role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => setMode('write')}>Write</button>
           <button role="tab" aria-selected={mode === 'plan'} className={mode === 'plan' ? 'on' : ''} onClick={() => setMode('plan')}>Plan</button>
         </div>
+        {mode === 'plan' && (
+          <div className="undo">
+            <button disabled={!planHistory.canUndo} onClick={() => stepPlan('undo')} title="Undo the last change to the plan (⌘Z)">↶ Undo</button>
+            <button disabled={!planHistory.canRedo} onClick={() => stepPlan('redo')} title="Redo (⇧⌘Z)">↷ Redo</button>
+          </div>
+        )}
         <span className={`save ${saveState}`} role="status">
           {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Save failed'}
         </span>

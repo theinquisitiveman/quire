@@ -69,6 +69,7 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 - **Outline:** the cards in reading order under their acts and beats, with the chapter each is written in and its word count. *Start a chapter* creates a chapter from a card (its description becomes the first draft) and links them.
 - **Characters, places, notes:** searchable, grouped by category, with an image, tags, custom fields (from templates such as goal-motivation-conflict or a real person's details, or your own) and the scenes they appear in. A book with a *Series* (in Book details) also shows its series bible; the library groups books by series.
 - **Export plan (DOCX):** the outline and the story bible as a Word document.
+- **Undo / Redo:** buttons next to *Plan*, or ⌘Z / ⇧⌘Z outside text fields. Every plan change can be stepped back, including adding a structure or building from the chapters; a burst of typing is one step. The history starts afresh when the plan is reloaded from disk. Undoing *Start a chapter* unlinks the card but keeps the chapter.
 
 ## How it fits together
 
@@ -88,6 +89,7 @@ npm run tauri build       # Quire.app and a .dmg in src-tauri/target/release/bun
 | `src/planfs.ts` | Planning notes on disk (book folder and series bible) |
 | `src/structures.ts` | Story and argument structures, bible entry templates |
 | `src/PlanView.tsx`, `src/Bible.tsx` | Timeline, outline, scene and beat dialogs; characters, places and notes |
+| `src/history.ts` | Undo and redo for the plan |
 | `src/docx.ts` | Word export of the manuscript and the plan |
 | `src-tauri/` | The Mac app shell and its print window |
 
