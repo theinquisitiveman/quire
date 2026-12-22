@@ -352,7 +352,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .nav-heading .caret { display: inline-block; transition: transform 0.15s; font-size: 10px; }
 .nav-group.closed .caret { transform: rotate(-90deg); }
 .nav-add > summary { border: 0; background: none; padding: 2px 8px; font-size: 16px; color: var(--muted); }
-.nav-add .menu-pop { max-height: 70vh; overflow: auto; }
+.nav-add .menu-pop { max-height: 70vh; overflow: auto; min-width: min(220px, calc(var(--side-col, 256px) - 24px)); max-width: calc(var(--side-col, 256px) - 24px); }
 .sections, .nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
 .sections li { display: flex; align-items: center; border-radius: 6px; position: relative; }
 .sections li:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
@@ -572,3 +572,6 @@ label.check input { margin-top: 3px; }
 
 /* A character's life */
 .life .form-row > label.living { flex: 0 0 auto; min-width: 0; align-self: center; margin-top: 18px; color: var(--ink); }
+@media (max-width: 760px) {
+  .nav-add .menu-pop { min-width: 200px; max-width: calc(min(300px, 86vw) - 24px); }
+}

@@ -75,7 +75,7 @@ export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onVi
   );
 
   const addMenu = (
-    <Menu label="+" title="Add a section" className="nav-add">
+    <Menu label="+" title="Add a section" className="nav-add" align="right">
       {(['front', 'body', 'back'] as const).map((m) => (
         <div key={m} className="menu-group">
           <span className="menu-label">{m === 'body' ? 'Main text' : `${m.charAt(0).toUpperCase() + m.slice(1)} matter`}</span>
@@ -155,7 +155,7 @@ export function Sidebar({ book, plan, numbers, selectedId, view, onSection, onVi
           {!plan.boards.length && <li className="hint nav-empty">Boards for plotting, research and story elements.</li>}
         </ul>
       ), (
-        <Menu label="+" title="New board" className="nav-add">
+        <Menu label="+" title="New board" className="nav-add" align="right">
           {BOARD_KINDS.map(([k, text]) => <button key={k} role="menuitem" onClick={() => onNewBoard(k)}>{text}</button>)}
         </Menu>
       ))}
