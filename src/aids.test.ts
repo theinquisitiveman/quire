@@ -78,3 +78,40 @@ describe('scene dates', () => {
     expect([sceneDates({ start: '1890', end: '1895' }), sceneDates({ start: '1890', end: '' }), sceneDates({ start: '', end: '1895' })]).toEqual(['1890 – 1895', '1890', 'until 1895']);
   });
 });
+
+describe('plants', () => {
+  it('are kept on scenes as links, planted in the first scene and called back later', async () => {
+    const { plantRoles, plantScenes, renameItem, removeEntity, newEntity } = await import('./plan');
+    const folder = memFolder();
+    const s = new PlanSession(folder, 'B');
+    const plan = await s.load('');
+    const card = (name: string, beat: string, plants: string[]) => ({
+      path: `B/Planning/Scenes/${name}.md`, name, beat, plotline: 'Main', order: 1, characters: [], places: [], plants, tags: [], section: '', start: '', end: '', body: '',
+    });
+    const locket = newEntity(plan, 'plant', 'B/Planning', 'The locket', 'book', ['What is planted']);
+    expect(locket.path).toBe('B/Planning/Plants/The locket.md');
+    const p = {
+      ...plan,
+      beats: [{ name: 'One', act: '', note: '' }, { name: 'Two', act: '', note: '' }],
+      plotlines: [{ name: 'Main', color: '#000' }],
+      entities: [locket],
+      cards: [card('Late', 'Two', ['The locket']), card('Early', 'One', ['The locket'])],
+    };
+    expect(plantScenes(p, 'the locket').map((c) => c.name)).toEqual(['Early', 'Late']);
+    expect(plantRoles(p).get('B/Planning/Scenes/Late.md')).toEqual([{ name: 'The locket', callback: true }]);
+    await s.save(p);
+    expect(folder.files.get('B/Planning/Scenes/Early.md')).toContain('plants:\n  - "[[The locket]]"');
+    expect((await new PlanSession(folder, 'B').load('')).cards.find((c) => c.name === 'Late')!.plants).toEqual(['The locket']);
+    const renamed = renameItem(p, locket.path, 'The ring');
+    expect(renamed.cards.every((c) => c.plants[0] === 'The ring')).toBe(true);
+    expect(removeEntity(renamed, renamed.entities[0].path).cards.every((c) => c.plants.length === 0)).toBe(true);
+  });
+
+  it('reads a living character from Died: present', async () => {
+    const { lifespan, aliveIn } = await import('./relations');
+    const e = { fields: [{ key: 'Born', value: '12 March 1950' }, { key: 'Died', value: 'present' }] } as never;
+    expect(lifespan(e)).toEqual({ born: 1950, died: null, living: true });
+    expect(aliveIn(e, 2026)).toBe(true);
+    expect(aliveIn(e, 1940)).toBe(false);
+  });
+});

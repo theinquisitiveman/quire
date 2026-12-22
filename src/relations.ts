@@ -116,10 +116,16 @@ export function activeIn(r: { from: string; until: string }, year: number | null
   return (from === null || from <= year) && (until === null || until >= year);
 }
 
+/** The fields a character's life is kept in; the first name is the one Quire adds. */
+export const BORN_FIELDS = ['Born', 'Birth'];
+export const DIED_FIELDS = ['Died', 'Death'];
+/** A Died field that says the character is still alive. */
+export const isLiving = (died: string) => /^(present|alive|living)$/i.test(died.trim());
+
 /** A character's lifespan from fields named Born and Died (or Birth, Death), if there are any. */
-export function lifespan(e: Entity): { born: number | null; died: number | null } {
+export function lifespan(e: Entity): { born: number | null; died: number | null; living: boolean } {
   const field = (names: string[]) => e.fields.find((f) => names.some((n) => sameName(f.key, n)))?.value ?? '';
-  return { born: yearOf(field(['Born', 'Birth'])), died: yearOf(field(['Died', 'Death'])) };
+  return { born: yearOf(field(BORN_FIELDS)), died: yearOf(field(DIED_FIELDS)), living: isLiving(field(DIED_FIELDS)) };
 }
 
 export const aliveIn = (e: Entity, year: number | null) => {

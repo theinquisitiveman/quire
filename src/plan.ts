@@ -7,7 +7,7 @@ import { displayTitle, chapterNumbers, printedTitle, safeName, uniqueName, type 
  * ([[Ada]]) reach them. Cards refer to beats, plotlines, characters and places by name.
  */
 
-export type EntityKind = 'character' | 'place' | 'object' | 'organization' | 'note';
+export type EntityKind = 'character' | 'place' | 'object' | 'organization' | 'plant' | 'note';
 export type Scope = 'book' | 'series';
 
 export const ENTITY_KINDS: Record<EntityKind, { label: string; plural: string; folder: string }> = {
@@ -15,6 +15,8 @@ export const ENTITY_KINDS: Record<EntityKind, { label: string; plural: string; f
   place: { label: 'Place', plural: 'Places', folder: 'Places' },
   object: { label: 'Object', plural: 'Objects', folder: 'Objects' },
   organization: { label: 'Organisation', plural: 'Organisations', folder: 'Organizations' },
+  /** A setup planted in one scene that a later scene calls back to. */
+  plant: { label: 'Plant', plural: 'Plants', folder: 'Plants' },
   note: { label: 'Note', plural: 'Notes', folder: 'Notes' },
 };
 
@@ -82,6 +84,8 @@ export interface Card {
   order: number;
   characters: string[];
   places: string[];
+  /** Plants this scene sets up or calls back to: the first scene in story order plants it, later ones call back. */
+  plants: string[];
   tags: string[];
   /** The manuscript section the scene is written in (a chapter id), or ''. */
   section: string;
@@ -249,7 +253,7 @@ function retargetBoards(plan: Plan, from: string, to: string): Plan {
 }
 
 /** The card list that names entries of a kind. */
-export const cardKey = (kind: EntityKind) => (kind === 'character' ? 'characters' : kind === 'place' ? 'places' : null);
+export const cardKey = (kind: EntityKind) => (kind === 'character' ? 'characters' : kind === 'place' ? 'places' : kind === 'plant' ? 'plants' : null);
 
 /** Delete a bible entry, and every card mention and relationship that names it. */
 export function removeEntity(plan: Plan, path: string): Plan {
@@ -339,6 +343,42 @@ export function cellCards(plan: Plan, beat: number, plotline: number): Card[] {
 }
 
 /** Cards whose beat or plotline does not exist (any more): shown apart from the timeline grid. */
+/** Every card in reading order: beat by beat, plotline by plotline within a beat, then those not placed. */
+export function storyOrder(plan: Plan): Card[] {
+  const out: Card[] = [];
+  plan.beats.forEach((_b, i) => plan.plotlines.forEach((_p, j) => out.push(...cellCards(plan, i, j))));
+  return [...out, ...unplacedCards(plan)];
+}
+
+/** The scenes that use a plant, in story order: the first plants it, the rest call back to it. */
+export function plantScenes(plan: Plan, name: string): Card[] {
+  return storyOrder(plan).filter((c) => c.plants.some((n) => sameName(n, name)));
+}
+
+/** For each card, its plants and whether this scene plants each one or calls back to it. */
+export function plantRoles(plan: Plan): Map<string, { name: string; callback: boolean }[]> {
+  const seen: string[] = [];
+  const out = new Map<string, { name: string; callback: boolean }[]>();
+  for (const c of storyOrder(plan)) {
+    out.set(c.path, c.plants.map((name) => {
+      const callback = seen.some((s) => sameName(s, name));
+      if (!callback) seen.push(name);
+      return { name, callback };
+    }));
+  }
+  return out;
+}
+
+/** A new story element with the fields its kind already uses, in the book's planning folder. */
+export function newEntity(plan: Plan, kind: EntityKind, root: string, name: string, scope: Scope, starting: string[] = []): Entity {
+  const path = notePath(`${root}/${ENTITY_KINDS[kind].folder}`, name, allPaths(plan));
+  const keys = kindFields(plan, kind).length ? kindFields(plan, kind) : starting;
+  return {
+    kind, scope, path, name: nameOf(path), category: '', image: '', tags: [], aliases: [],
+    fields: keys.map((key) => ({ key, value: '' })), relationships: [], body: '',
+  };
+}
+
 export function unplacedCards(plan: Plan): Card[] {
   return plan.cards
     .filter((c) => {
@@ -367,14 +407,15 @@ export function moveCard(plan: Plan, path: string, beat: string, plotline: strin
 export interface CardFilter {
   characters: string[];
   places: string[];
+  plants: string[];
   tags: string[];
 }
 
-export const emptyFilter = (): CardFilter => ({ characters: [], places: [], tags: [] });
+export const emptyFilter = (): CardFilter => ({ characters: [], places: [], plants: [], tags: [] });
 
 export function matchesFilter(card: Card, f: CardFilter): boolean {
   const any = (have: string[], want: string[]) => !want.length || want.some((w) => have.some((h) => sameName(h, w)));
-  return any(card.characters, f.characters) && any(card.places, f.places) && any(card.tags, f.tags);
+  return any(card.characters, f.characters) && any(card.places, f.places) && any(card.plants, f.plants) && any(card.tags, f.tags);
 }
 
 /** Acts in order, each with its beats (and their indexes into plan.beats). */
@@ -411,7 +452,7 @@ export function planFromManuscript(plan: Plan, book: Book, cardsDir: string): Pl
     beats.push({ name, act, note: '' });
     const path = notePath(cardsDir, title, taken);
     taken.push(path);
-    cards.push({ path, name: nameOf(path), beat: name, plotline, order: 1, characters: [], places: [], tags: [], section: ch.id, start: '', end: '', body: '' });
+    cards.push({ path, name: nameOf(path), beat: name, plotline, order: 1, characters: [], places: [], plants: [], tags: [], section: ch.id, start: '', end: '', body: '' });
   }
   const plotlines = plan.plotlines.length ? plan.plotlines : [{ name: plotline, color: PLOTLINE_COLORS[0] }];
   return { ...plan, plotlines, beats, cards };

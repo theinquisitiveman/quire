@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { addFieldsToKind, allPaths, cardKey, ENTITY_KINDS, kindFields, moveField, notePath, parseList, removeEntity, renameItem, sameName, type Entity, type EntityKind, type Plan, type Scope } from './plan';
+import { addFieldsToKind, cardKey, ENTITY_KINDS, kindFields, moveField, newEntity, parseList, plantScenes, removeEntity, renameItem, sameName, sceneDates, type Entity, type EntityKind, type Plan, type Scope } from './plan';
 import type { PlanSession } from './planfs';
-import { RELATION_TYPES, relationsOf, removeRelation, updateRelation, type RelationView } from './relations';
+import { BORN_FIELDS, DIED_FIELDS, isLiving, RELATION_TYPES, relationsOf, removeRelation, updateRelation, type RelationView } from './relations';
 import { appearances } from './mentions';
 import { chapterNumbers, displayTitle, type Book } from './model';
 import { ENTRY_TEMPLATES } from './structures';
@@ -33,14 +33,9 @@ export function Bible({ kind, book, plan, session, onPlan, onEditCard, open, onO
 
   const create = (scope: Scope) => {
     const template = ENTRY_TEMPLATES.find((t) => t.kind === kind)!;
-    const path = notePath(`${session.root(scope)}/${info.folder}`, `New ${info.label.toLowerCase()}`, allPaths(plan));
-    const entity: Entity = {
-      kind, scope, path, name: path.slice(path.lastIndexOf('/') + 1, -3), category: '', image: '', tags: [],
-      // The fields its kind already uses, or a starting template for the first one.
-      aliases: [], fields: (kindFields(plan, kind).length ? kindFields(plan, kind) : template.fields).map((key) => ({ key, value: '' })), relationships: [], body: '',
-    };
+    const entity = newEntity(plan, kind, session.root(scope), `New ${info.label.toLowerCase()}`, scope, template.fields);
     onPlan((p) => ({ ...p, entities: [...p.entities, entity] }));
-    setSelected(path);
+    setSelected(entity.path);
   };
 
   return (
@@ -110,10 +105,24 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
   };
   const shared = kindFields(plan, entry.kind);
   const missing = plan.entities.filter((e) => e.kind === entry.kind && shared.some((k) => !e.fields.some((f) => sameName(f.key, k)))).length;
+  // A character's birth and death are shown on their own, above the other details.
+  const isLife = (key: string) => entry.kind === 'character' && [...BORN_FIELDS, ...DIED_FIELDS].some((n) => sameName(n, key));
+  const lifeField = (names: string[]) => entry.fields.map((f, i) => ({ f, i })).find(({ f }) => names.some((n) => sameName(f.key, n)));
+  /** Set Born or Died, adding the field (empty for the other characters, as any new field) if it is new. */
+  const setLife = (names: string[], value: string) => {
+    const at = lifeField(names);
+    if (at) return setField(at.i, value);
+    if (!value) return;
+    onPlan((p) => {
+      const withField = addFieldsToKind(p, 'character', [names[0]]);
+      return { ...withField, entities: withField.entities.map((e) => (e.path === entry.path ? { ...e, fields: e.fields.map((f) => (sameName(f.key, names[0]) ? { ...f, value } : f)) } : e)) };
+    });
+  };
   const listKey = cardKey(entry.kind);
   const move = (from: number, to: number) => onPlan((p) => moveField(p, entry.path, from, to));
   const kindPlural = ENTITY_KINDS[entry.kind].plural.toLowerCase();
-  const scenes = listKey ? plan.cards.filter((c) => c[listKey].some((n) => sameName(n, entry.name))) : [];
+  // Plants list their scenes in story order: where it is planted, then each callback.
+  const scenes = entry.kind === 'plant' ? plantScenes(plan, entry.name) : listKey ? plan.cards.filter((c) => c[listKey].some((n) => sameName(n, entry.name))) : [];
   const categories = [...new Set(plan.entities.filter((e) => e.kind === entry.kind && e.category).map((e) => e.category))];
 
   const rename = (name: string) => {
@@ -161,6 +170,21 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
       </div>
       {error && <p className="error" role="alert">{error}</p>}
 
+      {entry.kind === 'character' && (() => {
+        const born = lifeField(BORN_FIELDS), died = lifeField(DIED_FIELDS);
+        const living = isLiving(died?.f.value ?? '');
+        return (
+          <fieldset className="fields life">
+            <legend>Life</legend>
+            <div className="form-row">
+              <label>Born<CommitInput value={born?.f.value ?? ''} placeholder="Year or date, e.g. 1890 or 1890-03-12" onCommit={(v) => setLife(BORN_FIELDS, v.trim())} /></label>
+              <label>Died<CommitInput value={living ? '' : died?.f.value ?? ''} disabled={living} placeholder={living ? 'Still alive' : 'Year or date'} onCommit={(v) => setLife(DIED_FIELDS, v.trim())} /></label>
+              <label className="check living"><input type="checkbox" checked={living} onChange={(e) => setLife(DIED_FIELDS, e.target.checked ? 'present' : '')} />Still alive (present)</label>
+            </div>
+          </fieldset>
+        );
+      })()}
+
       <fieldset className="fields">
         <legend>Details</legend>
         {entry.fields.length > 1 && <p className="hint">Drag ⠿ or use the arrows to reorder. A new field, and the order, apply to all {kindPlural}.</p>}
@@ -170,7 +194,7 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
             <button className="link" onClick={() => addFields(shared)}>Give all {kindPlural} the same fields</button>
           </p>
         )}
-        {entry.fields.map((f, i) => (
+        {entry.fields.map((f, i) => ({ f, i })).filter(({ f }) => !isLife(f.key)).map(({ f, i }, k, shown) => (
           <div key={f.key} className={`field-row${dragging === i ? ' dragging' : ''}`}
             onDragOver={(e) => { if (dragging !== null) e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); if (dragging !== null) move(dragging, i); setDragging(null); }}>
@@ -178,8 +202,8 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
               onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.key); setDragging(i); }}
               onDragEnd={() => setDragging(null)}>⠿</span>
             <label>{f.key}<textarea rows={1} value={f.value} onChange={(e) => setField(i, e.target.value)} /></label>
-            <button className="link" aria-label={`Move ${f.key} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
-            <button className="link" aria-label={`Move ${f.key} down`} disabled={i === entry.fields.length - 1} onClick={() => move(i, i + 1)}>↓</button>
+            <button className="link" aria-label={`Move ${f.key} up`} disabled={k === 0} onClick={() => move(i, shown[k - 1].i)}>↑</button>
+            <button className="link" aria-label={`Move ${f.key} down`} disabled={k === shown.length - 1} onClick={() => move(i, shown[k + 1].i)}>↓</button>
             <button className="link" aria-label={`Remove ${f.key}`} onClick={() => set({ fields: entry.fields.filter((_x, j) => j !== i) })}>✕</button>
           </div>
         ))}
@@ -201,10 +225,16 @@ function EntryEditor({ entry, book, onOpenSection, plan, session, onPlan, onEdit
 
       {listKey && (
         <section className="appears">
-          <h3>Scenes</h3>
+          <h3>{entry.kind === 'plant' ? 'Planted and called back' : 'Scenes'}</h3>
           {scenes.length ? (
-            <ul>{scenes.map((c) => <li key={c.path}><button className="link" onClick={() => onEditCard(c.path)}>{c.name}</button> <span className="hint">{[c.beat, c.plotline].filter(Boolean).join(' · ')}</span></li>)}</ul>
+            <ul>{scenes.map((c, i) => (
+              <li key={c.path}>
+                {entry.kind === 'plant' && <span className={`plant-role${i ? ' callback' : ''}`}>{i ? 'Callback' : 'Planted'}</span>}
+                <button className="link" onClick={() => onEditCard(c.path)}>{c.name}</button> <span className="hint">{[c.beat, c.plotline, sceneDates(c)].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}</ul>
           ) : <p className="hint">Not in any scene yet. Add it from a scene card.</p>}
+          {entry.kind === 'plant' && scenes.length === 1 && <p className="hint plant-open">Planted but not called back yet.</p>}
         </section>
       )}
       <MentionedIn entry={entry} book={book} onOpenSection={onOpenSection} />

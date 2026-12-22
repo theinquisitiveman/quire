@@ -244,6 +244,7 @@ function readCard(path: string, data: Record<string, unknown>, body: string, dir
     order: typeof data.order === 'number' ? data.order : 0,
     characters: strings(data.characters),
     places: strings(data.places),
+    plants: strings(data.plants),
     tags: strings(data.tags),
     section: sectionOf(data.section, dir),
     start: dateText(data.start),
@@ -354,6 +355,7 @@ function composeCard(card: Card, source: Source | undefined, dir: string): strin
   setField(doc, 'order', card.order);
   list(doc, 'characters', card.characters.map(link));
   list(doc, 'places', card.places.map(link));
+  list(doc, 'plants', card.plants.map(link));
   list(doc, 'tags', card.tags);
   setField(doc, 'section', card.section ? link(`${dir}/${card.section.replace(/\.md$/i, '')}`) : undefined);
   // Only when changed in Quire, so a date written another way in Obsidian is left as it is.

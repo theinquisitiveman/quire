@@ -348,6 +348,7 @@ export const ENTRY_TEMPLATES: EntryTemplate[] = [
   { name: 'Magic or technology', kind: 'object', fields: ['Type', 'Origin', 'Powers', 'Limits', 'Cost'] },
   { name: 'Basic', kind: 'organization', fields: ['Type', 'Leader', 'Members', 'Goal', 'Headquarters'] },
   { name: 'Family or house', kind: 'organization', fields: ['Head', 'Seat', 'Motto', 'Allies', 'Enemies', 'History'] },
+  { name: 'Setup and payoff', kind: 'plant', fields: ['What is planted', 'How it pays off'] },
   { name: 'Blank', kind: 'note', fields: [] },
   { name: 'Research', kind: 'note', fields: ['Source', 'Link', 'Use in'] },
 ];

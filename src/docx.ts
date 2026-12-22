@@ -162,6 +162,7 @@ export async function planDocx(book: Book, plan: Plan): Promise<Blob> {
         ...(sceneDates(card) ? [labelled('When', sceneDates(card))] : []),
         ...(card.characters.length ? [labelled('Characters', card.characters.join(', '))] : []),
         ...(card.places.length ? [labelled('Places', card.places.join(', '))] : []),
+        ...(card.plants.length ? [labelled('Plants', card.plants.join(', '))] : []),
         ...(card.tags.length ? [labelled('Tags', card.tags.join(', '))] : []),
         ...(section ? [labelled('Written in', printedTitle(displayTitle(section, numbers.get(section.id))))] : []),
         ...textParagraphs(card.body),

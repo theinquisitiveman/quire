@@ -113,8 +113,8 @@ export function RelationMap({ plan, onOpen }: { plan: Plan; onOpen: (path: strin
           })}
           {layout.nodes.map(({ entity }) => {
             const p = pos.get(entity.path)!;
-            const { born, died } = lifespan(entity);
-            const life = born !== null || died !== null ? `${born ?? '?'}–${died ?? ''}` : entity.category;
+            const { born, died, living } = lifespan(entity);
+            const life = born !== null || died !== null || living ? `${born ?? '?'}–${living ? 'present' : died ?? ''}` : entity.category;
             return (
               <g key={entity.path} className={`node${aliveIn(entity, year) ? '' : ' faded'}`} transform={`translate(${p.x},${p.y})`}
                 tabIndex={0} role="button" aria-label={`Open ${entity.name}`}

@@ -3,7 +3,7 @@ import { Bible } from './Bible';
 import { chapterNumbers, displayTitle, isGenerated, uniqueName, wordCount, type Book } from './model';
 import {
   acts, allPaths, allTags, cellCards, emptyFilter, matchesFilter, moveCard, notePath, parseList, planFromManuscript,
-  PLOTLINE_COLORS, renameItem, renameLane, SCENES_DIR, sceneDates, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
+  newEntity, plantRoles, PLOTLINE_COLORS, renameItem, renameLane, sameName, SCENES_DIR, sceneDates, unplacedCards, type Card, type CardFilter, type EntityKind, type Plan,
 } from './plan';
 import type { PlanSession } from './planfs';
 import { BoardView } from './BoardView';
@@ -49,7 +49,7 @@ export function PlanView(props: PlanViewProps) {
   const addCard = (beat: string, plotline: string) => {
     const path = notePath(scenesDir, 'New scene', allPaths(plan));
     const order = Math.max(0, ...plan.cards.filter((c) => c.beat === beat && c.plotline === plotline).map((c) => c.order)) + 1;
-    const card: Card = { path, name: path.slice(scenesDir.length + 1, -3), beat, plotline, order, characters: [], places: [], tags: [], section: '', start: '', end: '', body: '' };
+    const card: Card = { path, name: path.slice(scenesDir.length + 1, -3), beat, plotline, order, characters: [], places: [], plants: [], tags: [], section: '', start: '', end: '', body: '' };
     onPlan((p) => ({ ...p, cards: [...p.cards, card] }));
     setEditing(path);
   };
@@ -64,7 +64,7 @@ export function PlanView(props: PlanViewProps) {
         : { ...p, plotlines: [...p.plotlines, { name: uniqueName('New plotline', p.plotlines.map((x) => x.name)), color: PLOTLINE_COLORS[p.plotlines.length % PLOTLINE_COLORS.length] }] },
     );
 
-  const filtering = filter.characters.length + filter.places.length + filter.tags.length > 0;
+  const filtering = filter.characters.length + filter.places.length + filter.plants.length + filter.tags.length > 0;
   const names = (kind: EntityKind) => plan.entities.filter((e) => e.kind === kind).map((e) => e.name);
   const filterPick = (key: keyof CardFilter, label: string, options: string[]) => (
     <select aria-label={`Show scenes with ${label}`} value="" onChange={(e) => e.target.value && setFilter((f) => ({ ...f, [key]: [...f[key], e.target.value] }))}>
@@ -91,8 +91,9 @@ export function PlanView(props: PlanViewProps) {
       <span className="filters">
         {filterPick('characters', 'Character', names('character'))}
         {filterPick('places', 'Place', names('place'))}
+        {filterPick('plants', 'Plant', names('plant'))}
         {filterPick('tags', 'Tag', allTags(plan))}
-        {(['characters', 'places', 'tags'] as const).flatMap((k) => filter[k].map((v) => (
+        {(['characters', 'places', 'plants', 'tags'] as const).flatMap((k) => filter[k].map((v) => (
           <button key={k + v} className="chip on" aria-label={`Stop filtering by ${v}`} onClick={() => setFilter((f) => ({ ...f, [k]: f[k].filter((x) => x !== v) }))}>{v} ✕</button>
         )))}
         {filtering && <button className="link" onClick={() => setFilter(emptyFilter())}>Clear</button>}
@@ -167,7 +168,7 @@ export function PlanView(props: PlanViewProps) {
       )}
 
       {editingCard && (
-        <CardDialog book={book} plan={plan} card={editingCard} onPlan={onPlan} onClose={() => setEditing(null)}
+        <CardDialog book={book} plan={plan} card={editingCard} root={props.session.root('book')} onPlan={onPlan} onClose={() => setEditing(null)}
           onRename={(name) => {
             const next = renameItem(plan, editingCard.path, name);
             onPlan(() => next);
@@ -198,6 +199,7 @@ function Timeline({ plan, hidden, filter, vertical, width, onPlan, onEdit, onAdd
   onAddLane: (kind: 'beat' | 'plotline') => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
+  const roles = plantRoles(plan);
   const lines = plan.plotlines.map((p, index) => ({ p, index })).filter(({ p }) => !hidden.includes(p.name));
   // Grid position of beat b (0-based) and shown plotline l (0-based); headers take row and column 1.
   const at = (b: number, l: number) => (vertical ? { gridRow: b + 2, gridColumn: l + 2 } : { gridRow: l + 2, gridColumn: b + 2 });
@@ -253,7 +255,7 @@ function Timeline({ plan, hidden, filter, vertical, width, onPlan, onEdit, onAdd
               <div key={key} role="gridcell" className={`cell${over === key ? ' over' : ''}`} style={at(bi, li)}
                 onDragOver={accept(key)} onDragLeave={() => setOver((o) => (o === key ? null : o))} onDrop={(e) => drop(e, b.name, p.name)}>
                 {cellCards(plan, bi, index).map((c) => (
-                  <CardTile key={c.path} card={c} color={p.color} dim={!matchesFilter(c, filter)} onEdit={onEdit}
+                  <CardTile key={c.path} card={c} color={p.color} dim={!matchesFilter(c, filter)} plants={roles.get(c.path)} onEdit={onEdit}
                     onDrop={(e) => drop(e, b.name, p.name, c.path)} />
                 ))}
                 <button className="add-card" aria-label={`Add a scene to ${b.name}, ${p.name}`} onClick={() => onAdd(b.name, p.name)}>+</button>
@@ -267,7 +269,7 @@ function Timeline({ plan, hidden, filter, vertical, width, onPlan, onEdit, onAdd
           <h3>Not on the timeline</h3>
           <p className="hint">These scenes name a beat or plotline that doesn’t exist. Drag them onto the timeline, or open one to choose.</p>
           <div className="unplaced-cards">
-            {unplaced.map((c) => <CardTile key={c.path} card={c} color="var(--muted)" dim={!matchesFilter(c, filter)} onEdit={onEdit} />)}
+            {unplaced.map((c) => <CardTile key={c.path} card={c} color="var(--muted)" dim={!matchesFilter(c, filter)} plants={roles.get(c.path)} onEdit={onEdit} />)}
           </div>
         </section>
       )}
@@ -275,7 +277,9 @@ function Timeline({ plan, hidden, filter, vertical, width, onPlan, onEdit, onAdd
   );
 }
 
-function CardTile({ card, color, dim, onEdit, onDrop }: { card: Card; color: string; dim: boolean; onEdit: (path: string) => void; onDrop?: (e: React.DragEvent) => void }) {
+function CardTile({ card, color, dim, plants = [], onEdit, onDrop }: {
+  card: Card; color: string; dim: boolean; plants?: { name: string; callback: boolean }[]; onEdit: (path: string) => void; onDrop?: (e: React.DragEvent) => void;
+}) {
   const meta = [...card.characters, ...card.places].join(', ');
   return (
     <button className={`card${dim ? ' dim' : ''}`} style={{ borderLeftColor: color }} draggable
@@ -286,8 +290,22 @@ function CardTile({ card, color, dim, onEdit, onDrop }: { card: Card; color: str
       {sceneDates(card) && <span className="card-dates">{sceneDates(card)}</span>}
       {card.body && <span className="snippet">{card.body.slice(0, 140)}</span>}
       {meta && <span className="card-meta">{meta}</span>}
+      {plants.length > 0 && <PlantChips plants={plants} />}
       {card.section && <span className="card-meta written">✎ in manuscript</span>}
     </button>
+  );
+}
+
+/** A scene's plants: 🌱 where one is planted, ↩ where it is called back. */
+function PlantChips({ plants }: { plants: { name: string; callback: boolean }[] }) {
+  return (
+    <span className="plant-chips">
+      {plants.map((p) => (
+        <span key={p.name} className={`plant-chip${p.callback ? ' callback' : ''}`} title={p.callback ? `Calls back to ${p.name}` : `Plants ${p.name}`}>
+          {p.callback ? '↩' : '🌱'} {p.name}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -301,6 +319,7 @@ function Outline({ book, plan, hidden, filter, onEdit, onOpenSection, onWriteCar
   const color = (c: Card) => plan.plotlines.find((p) => p.name === c.plotline)?.color ?? 'var(--muted)';
   const shown = (cards: Card[]) => cards.filter((c) => !hidden.includes(c.plotline) && matchesFilter(c, filter));
   const cardsOf = (beat: number) => shown(plan.plotlines.flatMap((_p, i) => cellCards(plan, beat, i)));
+  const roles = plantRoles(plan);
   const item = (c: Card) => {
     const section = book.chapters.find((s) => s.id === c.section);
     return (
@@ -318,6 +337,7 @@ function Outline({ book, plan, hidden, filter, onEdit, onOpenSection, onWriteCar
           )}
         </div>
         {(c.characters.length > 0 || c.places.length > 0) && <p className="card-meta">{[...c.characters, ...c.places].join(' · ')}</p>}
+        {(roles.get(c.path) ?? []).length > 0 && <PlantChips plants={roles.get(c.path)!} />}
         {c.body && <p className="outline-body">{c.body}</p>}
       </li>
     );
@@ -350,25 +370,48 @@ function Outline({ book, plan, hidden, filter, onEdit, onOpenSection, onWriteCar
 
 /* ---------- Dialogs ---------- */
 
-function CardDialog({ book, plan, card, onPlan, onRename, onClose, onOpenSection, onWrite }: {
-  book: Book; plan: Plan; card: Card; onPlan: PlanViewProps['onPlan'];
+function CardDialog({ book, plan, card, root, onPlan, onRename, onClose, onOpenSection, onWrite }: {
+  book: Book; plan: Plan; card: Card; root: string; onPlan: PlanViewProps['onPlan'];
   onRename: (name: string) => void; onClose: () => void; onOpenSection: (id: string) => void; onWrite: () => void;
 }) {
   const numbers = chapterNumbers(book);
   const set = (patch: Partial<Card>) => onPlan((p) => ({ ...p, cards: p.cards.map((c) => (c.path === card.path ? { ...c, ...patch } : c)) }));
-  const pickList = (key: 'characters' | 'places', kind: EntityKind, label: string) => {
+  const [newPlant, setNewPlant] = useState('');
+  const addPlant = () => {
+    const name = newPlant.trim();
+    if (!name) return;
+    const existing = plan.entities.find((e) => e.kind === 'plant' && sameName(e.name, name));
+    const entity = existing ?? newEntity(plan, 'plant', root, name, 'book', ['What is planted', 'How it pays off']);
+    onPlan((p) => ({
+      ...p,
+      entities: existing ? p.entities : [...p.entities, entity],
+      cards: p.cards.map((c) => (c.path === card.path && !c.plants.some((n) => sameName(n, entity.name)) ? { ...c, plants: [...c.plants, entity.name] } : c)),
+    }));
+    setNewPlant('');
+  };
+  const roles = plantRoles(plan).get(card.path) ?? [];
+  const pickList = (key: 'characters' | 'places' | 'plants', kind: EntityKind, label: string) => {
     const options = [...new Set([...plan.entities.filter((e) => e.kind === kind).map((e) => e.name), ...card[key]])];
     return (
       <fieldset className="pick-list">
         <legend>{label}</legend>
-        {options.length === 0 && <span className="hint">None in the bible yet.</span>}
+        {kind === 'plant' && <p className="hint">Something set up here that a later scene calls back to. The first scene with a plant plants it; later ones are callbacks.</p>}
+        {options.length === 0 && kind !== 'plant' && <span className="hint">None in the bible yet.</span>}
         {options.map((name) => (
           <label key={name} className={`chip${card[key].includes(name) ? ' on' : ''}`}>
             <input type="checkbox" checked={card[key].includes(name)}
               onChange={(e) => set({ [key]: e.target.checked ? [...card[key], name] : card[key].filter((n) => n !== name) })} />
+            {kind === 'plant' && card[key].includes(name) && (roles.find((r) => sameName(r.name, name))?.callback ? '↩ ' : '🌱 ')}
             {name}
           </label>
         ))}
+        {kind === 'plant' && (
+          <span className="new-plant">
+            <input aria-label="New plant" placeholder="New plant, e.g. The locket" value={newPlant} onChange={(e) => setNewPlant(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPlant(); } }} />
+            <button type="button" disabled={!newPlant.trim()} onClick={addPlant}>Add</button>
+          </span>
+        )}
       </fieldset>
     );
   };
@@ -405,6 +448,7 @@ function CardDialog({ book, plan, card, onPlan, onRename, onClose, onOpenSection
         </label>
         {pickList('characters', 'character', 'Characters')}
         {pickList('places', 'place', 'Places')}
+        {pickList('plants', 'plant', 'Plants')}
         <label>Tags<CommitInput value={card.tags.join(', ')} onCommit={(v) => set({ tags: parseList(v) })} placeholder="comma-separated" /></label>
         <div className="form-row">
           <label>Written in
